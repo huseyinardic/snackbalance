@@ -66,8 +66,9 @@ const PANDA_TIP_LEVEL := 2       # "Not on the panda!" uyarısının öğretildi
 # 1. seviye kayıplarının %39'u pandaydı; yeni oyuncu kuralı öğrenmeden kaybetmesin.
 const SOFT_PANDA_LEVEL := 1
 const SOFT_TIP_SECONDS := 2.5
-const FREE_CONTINUE_MAX_LEVEL := 8   # bu seviyeye dek Continue reklamsız (deneme başına 1): oyuncuların
-									 # çoğu ilk seviyelerde bir kayıptan hemen sonra bırakıyordu
+const FREE_CONTINUE_MAX_LEVEL := 10  # bu seviyeye dek Continue reklamsız (deneme başına 1): oyuncuların
+									 # çoğu ilk seviyelerde bir kayıptan hemen sonra bırakıyordu. 8'di; 2026-11-22:
+									 # reklamlar L8 hedefiyle çakışmasın → L8 hedef, L11 ödüllü Continue, L13 ilk geçiş reklamı
 const REVIEW_MIN_LEVEL := 8      # değerlendirme penceresi en erken bu seviyenin kazanılmasında
 # İlk kez kazanılınca "level_N_complete": Google Ads'in hedefi (kurulum yerine oyunu anlayıp
 # oynayan oyuncu; olay adıyla aktarılır). 8 daha güçlü sinyal: L8'e varanların %44'ü ertesi gün

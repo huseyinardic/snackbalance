@@ -284,11 +284,24 @@ static func play(ci: CanvasItem, c: Vector2, s: float) -> void:
 	var r := s * 0.42
 	ci.draw_colored_polygon(PackedVector2Array([c + Vector2(-r * 0.7, -r), c + Vector2(r, 0), c + Vector2(-r * 0.7, r)]), Color.WHITE)
 
-# Reklam: beyaz yuvarlak içinde oynat üçgeni.
-static func ad(ci: CanvasItem, c: Vector2, s: float) -> void:
-	ci.draw_circle(c, s * 0.46, Color.WHITE)
-	var r := s * 0.22
-	ci.draw_colored_polygon(PackedVector2Array([c + Vector2(-r * 0.6, -r), c + Vector2(r, 0), c + Vector2(-r * 0.6, r)]), ORANGE.darkened(0.1))
+# Reklam: video kamerası (gövde + mercek, gövdede oynat üçgeni) — "video izleyeceksin" belli olsun.
+# Eski beyaz yuvarlak + üçgen, reklamsız Continue'nun oynat simgesine çok benziyordu (2026-11-22).
+static func ad(ci: CanvasItem, c: Vector2, s0: float) -> void:
+	var s := s0 * 1.25                # yazının yanında okunur boyutta
+	var w := s * 0.66
+	var h := s * 0.54
+	var rr := s * 0.09
+	var tl := c + Vector2(-s * 0.5, -h / 2.0)
+	ci.draw_rect(Rect2(tl + Vector2(rr, 0), Vector2(w - rr * 2.0, h)), Color.WHITE)
+	ci.draw_rect(Rect2(tl + Vector2(0, rr), Vector2(w, h - rr * 2.0)), Color.WHITE)
+	for p in [tl + Vector2(rr, rr), tl + Vector2(w - rr, rr), tl + Vector2(rr, h - rr), tl + Vector2(w - rr, h - rr)]:
+		ci.draw_circle(p, rr, Color.WHITE)
+	var lx := tl.x + w + s * 0.03
+	ci.draw_colored_polygon(PackedVector2Array([Vector2(lx, c.y - s * 0.08), Vector2(c.x + s * 0.5, c.y - s * 0.25),
+		Vector2(c.x + s * 0.5, c.y + s * 0.25), Vector2(lx, c.y + s * 0.08)]), Color.WHITE)
+	var m := tl + Vector2(w / 2.0, h / 2.0)
+	var r := s * 0.15
+	ci.draw_colored_polygon(PackedVector2Array([m + Vector2(-r * 0.6, -r), m + Vector2(r, 0), m + Vector2(-r * 0.6, r)]), ORANGE.darkened(0.1))
 
 static func pause(ci: CanvasItem, c: Vector2, s: float) -> void:
 	var w := s * 0.14

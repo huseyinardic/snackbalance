@@ -25,7 +25,7 @@ const TEST_DEVICES := ["0A19F3B168FC5DE628D41FE1E5BB333B", "D5B8A059081C01DFD1A8
 # Geçiş reklamı kuralları: ilk seviyeler reklamsız (oyuncu oyunu sevsin), sonra
 # en fazla 3 seviyede bir ve en az 90 sn arayla. Ödüllü reklam da sayacı sıfırlar
 # (az önce reklam izleyene hemen bir tane daha gösterilmez).
-const FIRST_AD_LEVEL := 8
+const FIRST_AD_LEVEL := 13        # 8'di; 2026-11-22: Ads hedefi (level_8_complete) ve ödüllü Continue (L11+) ile çakışmasın
 const LEVELS_BETWEEN := 3
 const MIN_GAP_MSEC := 90000
 const RETRY_LOAD_SEC := 30.0      # yükleme başarısızsa bu kadar sonra tekrar dene
