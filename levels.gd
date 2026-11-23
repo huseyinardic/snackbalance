@@ -42,23 +42,80 @@ const HAND_MADE := [
 # (S C A T W A T C T) kiriş boşken 3. sırada elma ve karpuzun hemen ardından ikinci elma veriyordu:
 # oyuncuların %54'ü geçebildi, geçen başına 16,7 kayıp (bir sonraki "orta" seviye için çok sert).
 # Aynı uzunluk ve karpuz, tek elma ve o da kiriş dolunca (2026-11-17).
+# 11 (2026-11-23): üretilen dizi (S C A S S C C A) nefes seviyesinde 2 elma veriyordu, ilki kiriş
+# neredeyse boşken: tek elma, o da kiriş dolunca.
 const OVERRIDE := {
+	11: [S, C, T, S, S, A, C, C],
 	12: [S, C, T, A, S, C, W, T, C],
 }
+
+# Elma yuvarlanır: kiriş boşken gelirse dayanacak yer bulamayıp kenara kayar. Elma ancak kirişe
+# en az bu kadar yiyecek konduktan sonra gelir (iki yana dengeli konunca her tarafta ~2; elmanın
+# yeni öğrenildiği 8–12'de daha geç). Erken düşen elma, ondan sonraki ilk uygun kolay yiyecekle
+# yer değiştirir: sayılar ve sıra her denemede yine aynı (2026-11-23, kullanıcı önerisi).
+const APPLE_MIN_BEFORE := 4
+const APPLE_MIN_BEFORE_EARLY := 5        # 8–12. seviyeler
+const APPLE_EARLY_UNTIL := 12
 
 # Seviye için: sıralı yiyecek listesi, ipucu metni ve (yiyecek kirişten düşerse
 # yerine gelecek) yedek havuzu. level 1'den başlar.
 static func get_level(level: int) -> Dictionary:
+	var out: Dictionary
 	if OVERRIDE.has(level):
-		return {"foods": OVERRIDE[level], "hint": "", "pool": [S, C, T, P, W, A]}
-	if level <= HAND_MADE.size():
+		out = {"foods": OVERRIDE[level], "hint": "", "pool": [S, C, T, P, W, A]}
+	elif level <= HAND_MADE.size():
 		var d: Dictionary = HAND_MADE[level - 1]
 		var pool: Array = []
 		for k in d["foods"]:
 			if k not in pool:
 				pool.append(k)
-		return {"foods": d["foods"], "hint": d["hint"], "pool": pool}
-	return _generated(level)
+		out = {"foods": d["foods"], "hint": d["hint"], "pool": pool}
+	else:
+		out = _generated(level)
+	out["foods"] = _late_apples(out["foods"], level)
+	return out
+
+# Erken elmaları ileri taşır (APPLE_MIN_BEFORE). Sırayla dener: 1) sonraki ilk kolay yiyecek, oraya
+# konunca art arda 3 zor yiyecek (pizza/elma/karpuz/kabak) oluşmuyorsa; 2) sonraki pizza (zor
+# yiyeceklerin dizilişi hiç değişmez; zor yiyeceği yoğun geç seviyeler); 3) yer yoksa elma pizzaya
+# döner (zor yiyecek sayısı aynı). Kabakla yer değiştirmez: ağır kabak boş kirişte devirtiyordu (bot, L25).
+static func _late_apples(src: Array, level: int) -> Array:
+	var foods := src.duplicate()
+	var need := APPLE_MIN_BEFORE_EARLY if level <= APPLE_EARLY_UNTIL else APPLE_MIN_BEFORE
+	var easy := [S, C, T, K, CK]
+	for i in mini(need, foods.size()):
+		if foods[i] != A:
+			continue
+		var j := -1
+		for k in range(need, foods.size()):
+			if foods[k] in easy and _tough_run_if_apple(foods, k, i) < 3:
+				j = k
+				break
+		if j < 0:
+			for k in range(need, foods.size()):
+				if foods[k] == P:
+					j = k
+					break
+		if j >= 0:
+			foods[i] = foods[j]
+			foods[j] = A
+		else:
+			foods[i] = P
+	return foods
+
+# j'ye elma konursa (i'deki elma oradan kalkarken) j'yi içeren art arda zor yiyecek sayısı.
+static func _tough_run_if_apple(foods: Array, j: int, i: int) -> int:
+	var tough := [P, A, W, PU]
+	var run := 1
+	var a := j - 1
+	while a >= 0 and a != i and foods[a] in tough:
+		run += 1
+		a -= 1
+	var b := j + 1
+	while b < foods.size() and b != i and foods[b] in tough:
+		run += 1
+		b += 1
+	return run
 
 # 11'den sonraki seviyeler planlı bir eğriyle üretilir (eskiden oran rastgeleydi:
 # 14'te 4 karpuz, 23'te 14'ün 11'i zor gibi duvarlar çıkıyordu).
