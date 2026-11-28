@@ -767,7 +767,7 @@ func _on_ad_swap() -> void:
 	Ads.show_rewarded(func(earned: bool):
 		if earned and phase == Phase.LOST:
 			GameData.add_swaps(1)
-			Analytics.log_event("ad_reward", {"placement": "swap", "level": level})
+			Analytics.log_event("reward_ad_watched", {"placement": "swap", "level": level})
 			_start_level(level, true))
 
 # Kazanınca "reklam izle, bambuyu ikiye katla" (seviye başına bir kez).
@@ -779,7 +779,7 @@ func _on_ad_double() -> void:
 			return
 		_doubled = true
 		GameData.add_bamboo(_reward)
-		Analytics.log_event("ad_reward", {"placement": "x2_bamboo", "level": level})
+		Analytics.log_event("reward_ad_watched", {"placement": "x2_bamboo", "level": level})
 		hud.set_win_total(_reward * 2, true, GameData.bamboo)
 		Sfx.play("reward_big")
 		hud.set_ad_visible(false))
@@ -855,7 +855,7 @@ func _on_continue() -> void:
 func _continue_level(free: bool) -> void:
 	_continue_used = true
 	if not free:
-		Analytics.log_event("ad_reward", {"placement": "continue_" + _lose_cause, "level": level})
+		Analytics.log_event("reward_ad_watched", {"placement": "continue_" + _lose_cause, "level": level})
 	Analytics.log_event("level_continue", {"level": level, "cause": _lose_cause, "win_streak": _streak_lost,
 		"free": 1 if free else 0})
 	if _streak_lost > 0:
