@@ -128,6 +128,7 @@ var _swap_pressing := false      # Swap düğmesine basıldı, bırakılması be
 var _drops := 0                  # bu seviyede kirişten düşen yiyecek (No drops ödülü)
 var _reward := 0                 # son kazanılan bambu (x2 için)
 var _doubled := false
+var _offer_logged := ""          # analitik: bu kartta loglanan teklif ("x2_bamboo" / "swap:0" = reklam hazır değildi)
 var _first_menu := true          # günlük ödül penceresi yalnız ilk menü açılışında kendiliğinden
 var _cam_tween: Tween
 var _level_msec := 0             # analitik: seviyenin başladığı an (süre)
@@ -612,6 +613,8 @@ func _win() -> void:
 	beam_visual.modulate = Color.WHITE
 	hud.show_win(level, rewards, _reward, panda_hits == 0 and _drops == 0, Accessories.next_goal(GameData.owned),
 		GameData.bamboo, GameData.sunset_unlocked() and not had_sunset, Ads.rewarded_ready())
+	_offer_logged = ""
+	_log_offer("x2_bamboo")
 	hud.set_win_streak(GameData.win_streak, true)
 	hud.set_race_result(race, race_opened)
 	if santa:
@@ -672,6 +675,8 @@ func _lose(reason: String, cause: String) -> void:
 		tip = "Tip: Swap a hard food!"
 		_swap_hint = true
 	hud.show_lose(reason, _lose_offer(), tip, _streak_lost)
+	_offer_logged = ""
+	_log_lose_offer()
 	Sfx.play("lose")
 	GameData.vibrate(80)
 
@@ -962,8 +967,32 @@ func _restore_snapshot() -> void:
 func _refresh_ad_offer() -> void:
 	if phase == Phase.WON:
 		hud.set_ad_visible(not _doubled and Ads.rewarded_ready())
+		if not _doubled:
+			_log_offer("x2_bamboo")
 	elif phase == Phase.LOST:
 		hud.set_lose_offer(_lose_offer())
+		_log_lose_offer()
+
+# Analitik: kartta gösterilen teklif, kart başına bir kez (ad_offer_shown ÷ reward_ad_watched =
+# izlenme oranı). ad_ready=0: teklif yeri vardı ama ödüllü reklam hazır değildi (düğme yok ya da
+# Continue reklamsız verildi) — reklam gelmeyen anlar. Reklam sonradan yüklenirse ad_ready=1 ile
+# bir kez daha loglanır; hazırken kaybolursa yeniden loglanmaz.
+func _log_offer(placement: String) -> void:
+	if placement == "" or _offer_logged == placement:
+		return
+	var ready := Ads.rewarded_ready()
+	if not ready and _offer_logged == placement + ":0":
+		return
+	_offer_logged = placement if ready else placement + ":0"
+	Analytics.log_event("ad_offer_shown", {"placement": placement, "level": level, "ad_ready": 1 if ready else 0})
+
+# Kaybetme kartı: _lose_offer()'ın seçtiği teklif. Teklif yoksa ama Swap'ı bitmiş oyuncuya
+# reklam hazır olmadığı için "+1 Swap" gösterilemediyse "swap" ad_ready=0 olarak sayılır.
+func _log_lose_offer() -> void:
+	var offer := _lose_offer()
+	if offer == "" and level >= SWAP_UNLOCK_LEVEL and GameData.swaps == 0 and not Ads.rewarded_ready():
+		offer = "swap"
+	_log_offer(offer)
 
 # Swap düğmesi. (Kart ve menü düğmeleri dokunuşu kendileri yakalar — UiKit.Btn.) true = dokunuş arayüze gitti,
 # oyun (yiyecek tutma/bırakma, tekrar dene) görmesin.
