@@ -364,6 +364,43 @@ static func gear(ci: CanvasItem, c: Vector2, s: float) -> void:
 	ci.draw_colored_polygon(pts, Color.WHITE)
 	ci.draw_circle(c, r * 0.42, Color(0.3, 0.42, 0.3))
 
+# İstatistik: altın kupa.
+static func trophy(ci: CanvasItem, c: Vector2, s: float) -> void:
+	var k := s / 60.0
+	var cup := PackedVector2Array([c + Vector2(-15, -17) * k, c + Vector2(15, -17) * k, c + Vector2(12, -2) * k,
+		c + Vector2(5, 5) * k, c + Vector2(-5, 5) * k, c + Vector2(-12, -2) * k])
+	for sx in [-1.0, 1.0]:                     # kulplar
+		var a0 := -PI / 2.0 if sx > 0 else PI / 2.0
+		var hc := c + Vector2(sx * 15, -10) * k
+		ci.draw_arc(hc, 7.0 * k, a0, a0 + PI, 10, INK, 7.5 * k, true)
+		ci.draw_arc(hc, 7.0 * k, a0, a0 + PI, 10, GOLD, 3.5 * k, true)
+	var big := PackedVector2Array()
+	for q in cup:
+		big.append(c + (q - c) * 1.0 + (q - c).normalized() * 2.6 * k)
+	ci.draw_colored_polygon(big, INK)
+	ci.draw_colored_polygon(cup, GOLD)
+	ci.draw_rect(Rect2(c + Vector2(-4.5, 3) * k, Vector2(9, 9) * k).grow(2.5 * k), INK)
+	ci.draw_rect(Rect2(c + Vector2(-12, 11) * k, Vector2(24, 7) * k).grow(2.5 * k), INK)
+	ci.draw_rect(Rect2(c + Vector2(-4.5, 3) * k, Vector2(9, 9) * k), GOLD.darkened(0.15))
+	ci.draw_rect(Rect2(c + Vector2(-12, 11) * k, Vector2(24, 7) * k), GOLD)
+	ci.draw_line(c + Vector2(-8, -13) * k, c + Vector2(-6, -3) * k, Color(1, 1, 1, 0.6), 3.0 * k, true)
+
+# Rehber: açık kitap.
+static func book(ci: CanvasItem, c: Vector2, s: float) -> void:
+	var k := s / 60.0
+	for sx in [-1.0, 1.0]:
+		var page := PackedVector2Array([c + Vector2(0, -10) * k, c + Vector2(sx * 20, -15) * k,
+			c + Vector2(sx * 20, 13) * k, c + Vector2(0, 17) * k])
+		var outer := PackedVector2Array()
+		for q in page:
+			outer.append(q + (q - c).normalized() * 2.5 * k)
+		ci.draw_colored_polygon(outer, INK)
+		ci.draw_colored_polygon(page, CREAM)
+		for j in 3:
+			var y := -6.0 + j * 7.0
+			ci.draw_line(c + Vector2(sx * 5, y) * k, c + Vector2(sx * 15, y - 2.5) * k, Color(INK, 0.45), 2.0 * k, true)
+	ci.draw_line(c + Vector2(0, -10) * k, c + Vector2(0, 17) * k, INK, 2.5 * k, true)
+
 static func close(ci: CanvasItem, c: Vector2, s: float) -> void:
 	for d in [Vector2(1, 1), Vector2(1, -1)]:
 		ci.draw_line(c - d * s * 0.2, c + d * s * 0.2, Color.WHITE, s * 0.12, true)

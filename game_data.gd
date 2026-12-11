@@ -62,6 +62,14 @@ var panda_tip_done := false     # 2. seviyedeki "Not on the panda!" uyarısı ar
 var apples_seen := 0             # oyuncunun önüne gelen elma sayısı (Swap dersi 2. elmada)
 var swap_taught := false         # Swap bir kez zorla öğretildi (2026-11-16)
 var is_new := true               # kayıt dosyası yoktu: ilk açılış (menü atlanır, direkt 1. seviye)
+# İstatistik kartı (stats_card.gd, 2026-12-11). Alanı olmayan eski kayıtlarda bilinen veriden tahmin edilir.
+var perfect_wins := 0            # pandaya değmeden ve hiç düşürmeden kazanılan seviye
+var snacks_stacked := 0          # kazanılan seviyelerde kirişte kalan yiyecek
+var best_win_streak := 0
+var podiums := 0                 # Panda Yarışı'nda ilk 3
+var bamboo_earned := 0           # toplam kazanılan bambu (harcananlar dahil)
+var swaps_used := 0
+var play_secs := 0.0
 var music_on := true
 var sfx_on := true
 var vibration_on := true
@@ -107,6 +115,13 @@ func load_data() -> void:
 	claimed_day = cfg.get_value("daily", "claimed_day", "")
 	wins_today = int(cfg.get_value("daily", "wins_today", 0))
 	wins_date = str(cfg.get_value("daily", "wins_date", ""))
+	perfect_wins = maxi(0, int(cfg.get_value("stats", "perfect_wins", 0)))
+	snacks_stacked = maxi(0, int(cfg.get_value("stats", "snacks", _estimate_snacks())))
+	best_win_streak = maxi(win_streak, int(cfg.get_value("stats", "best_win_streak", win_streak)))
+	podiums = maxi(0, int(cfg.get_value("stats", "podiums", 1 if Race.MEDAL in owned else 0)))
+	bamboo_earned = maxi(0, int(cfg.get_value("stats", "bamboo_earned", _estimate_bamboo())))
+	swaps_used = maxi(0, int(cfg.get_value("stats", "swaps_used", 0)))
+	play_secs = maxf(0.0, float(cfg.get_value("stats", "play_secs", 0.0)))
 	music_on = cfg.get_value("settings", "music", true)
 	sfx_on = cfg.get_value("settings", "sfx", true)
 	vibration_on = cfg.get_value("settings", "vibration", true)
@@ -137,11 +152,49 @@ func save() -> void:
 	cfg.set_value("daily", "claimed_day", claimed_day)
 	cfg.set_value("daily", "wins_today", wins_today)
 	cfg.set_value("daily", "wins_date", wins_date)
+	cfg.set_value("stats", "perfect_wins", perfect_wins)
+	cfg.set_value("stats", "snacks", snacks_stacked)
+	cfg.set_value("stats", "best_win_streak", best_win_streak)
+	cfg.set_value("stats", "podiums", podiums)
+	cfg.set_value("stats", "bamboo_earned", bamboo_earned)
+	cfg.set_value("stats", "swaps_used", swaps_used)
+	cfg.set_value("stats", "play_secs", snappedf(play_secs, 1.0))
 	cfg.set_value("settings", "music", music_on)
 	cfg.set_value("settings", "sfx", sfx_on)
 	cfg.set_value("settings", "vibration", vibration_on)
 	cfg.save(SAVE_PATH)
 	is_new = false
+
+# Eski kayıt: geçilen seviyelerin yiyecek sayısı (her kazanılan seviyede hepsi kirişte kalır).
+func _estimate_snacks() -> int:
+	var n := 0
+	for lv in range(1, best_level):
+		n += Levels.get_level(lv)["foods"].size()
+	return n
+
+# Eski kayıt: eldeki + satın alınmış aksesuarlara harcanan bambu.
+func _estimate_bamboo() -> int:
+	var n := bamboo
+	for id in owned:
+		var a := Accessories.get_item(id)
+		if not a.is_empty() and not Accessories.is_reward_item(a):
+			n += int(a["price"])
+	return n
+
+# Oynama süresi: uygulama önplandayken akar (Android arka planda _process durur).
+func _process(delta: float) -> void:
+	play_secs += minf(delta, 0.5)
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_PAUSED and not is_new:
+		save()
+
+# Kazanılan seviyenin istatistikleri (main._win).
+func record_win(snacks: int, perfect: bool) -> void:
+	snacks_stacked += snacks
+	if perfect:
+		perfect_wins += 1
+	save()
 
 func vibrate(ms: int) -> void:
 	if vibration_on:
@@ -172,6 +225,7 @@ static func win_streak_bonus(n: int) -> int:
 func add_win() -> void:
 	win_streak += 1
 	race_streak += 1
+	best_win_streak = maxi(best_win_streak, win_streak)
 	save()
 
 # Kaybedince seri hemen sıfırlanır (kart açıkken uygulama kapatılsa da kaybolur);
@@ -204,7 +258,10 @@ func add_race_points(n: int) -> void:
 	save()
 
 # Biten yarışın ödülü (Race.prize sonucu): bambu, 1.lik madalyası giyilir; yeni yarış başlar.
-func claim_race(prize: Dictionary, next_start: int) -> void:
+func claim_race(prize: Dictionary, next_start: int, rank: int = 99) -> void:
+	if rank <= 3:
+		podiums += 1
+	bamboo_earned += int(prize["bamboo"])
 	if prize["medal"] and Race.MEDAL not in owned:
 		owned.append(Race.MEDAL)
 		outfit["neck"] = Race.MEDAL
@@ -214,6 +271,7 @@ func claim_race(prize: Dictionary, next_start: int) -> void:
 
 func use_swap() -> void:
 	swaps = maxi(0, swaps - 1)
+	swaps_used += 1
 	save()
 
 func add_swaps(n: int) -> void:
@@ -235,6 +293,8 @@ static func level_rewards(hard: bool, panda_hits: int, drops: int) -> Array:
 
 func add_bamboo(n: int) -> void:
 	bamboo += n
+	if n > 0:
+		bamboo_earned += n
 	save()
 	bamboo_changed.emit(bamboo)
 
@@ -363,6 +423,7 @@ func claim_daily() -> Dictionary:
 		owned.append("crown")
 		outfit["head"] = "crown"
 	bamboo += r["bamboo"]
+	bamboo_earned += int(r["bamboo"])
 	claimed_day = today()
 	save()
 	bamboo_changed.emit(bamboo)

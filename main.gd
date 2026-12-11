@@ -560,6 +560,11 @@ func _win() -> void:
 	var first_clear := level == GameData.best_level     # bu seviye ilk kez geçiliyor
 	GameData.set_level(level + 1)
 	GameData.add_win()
+	var stacked := 0
+	for f in food_container.get_children():
+		if f is Food and f.get_meta("landed", false) and not f.get_meta("gone", false) and not f.get_meta("lost", false):
+			stacked += 1
+	GameData.record_win(stacked, panda_hits == 0 and _drops == 0)
 	var rewards := GameData.level_rewards(Levels.is_peak(level), panda_hits, _drops)
 	if level % GameData.CHAPTER_SIZE == 0:
 		rewards.append(["Chapter chest", GameData.CHAPTER_CHEST])

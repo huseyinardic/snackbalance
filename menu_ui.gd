@@ -16,6 +16,13 @@ const SWAP_UNLOCK_LEVEL := 5     # main.gd ile aynı: Swap'tan önce günlük Sw
 var _title: VBoxContainer
 var _pill: BambooPill
 var _gear: UiKit.Btn
+var _trophy: UiKit.Btn
+var _stats: Control
+var _stats_box: GridContainer
+var _stats_foot: Label
+var _guide: Control
+var _guide_rows: VBoxContainer
+var _version: Label
 var _settings: Control
 var _privacy: UiKit.Btn
 var _toggles := {}   # ayar adı -> düğme
@@ -220,6 +227,8 @@ func _ready() -> void:
 	_daily = _build_daily()
 	_race = _build_race()
 	_settings = _build_settings()
+	_stats = _build_stats()
+	_guide = _build_guide()        # ayarların üstünde açılır: ondan sonra kurulmalı (girdi sırası)
 	GameData.bamboo_changed.connect(func(v: int): _pill.set_value(v, true))
 	_apply_top_inset()
 
@@ -260,6 +269,16 @@ func _build_home() -> void:
 	_gear.offset_bottom = 100.0
 	add_child(_gear)
 	Ads.consent_ready.connect(refresh)
+
+	# dişlinin yanında İstatistik (2026-12-11)
+	_trophy = UiKit.btn("", Color(0.62, 0.45, 0.9), 76, 76, 26, _open_stats, UiKit.trophy)
+	_trophy.icon_size = 66.0
+	_trophy.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
+	_trophy.offset_left = 112.0
+	_trophy.offset_right = 188.0
+	_trophy.offset_top = 24.0
+	_trophy.offset_bottom = 100.0
+	add_child(_trophy)
 
 	# PLAY'in üstünde: bulunduğu 10 seviyelik bölüm, zor seviyeler, sandık
 	_strip = ChapterStrip.new()
@@ -313,7 +332,7 @@ func _build_home() -> void:
 # Açılış: main.gd kamerayı pandaya yaklaştırırken çağırır.
 func open(show_daily: bool) -> void:
 	visible = true
-	for p in [_wardrobe, _themes, _daily, _settings, _race]:
+	for p in [_wardrobe, _themes, _daily, _settings, _race, _stats, _guide]:
 		p.visible = false
 	GameData.refresh_day()
 	refresh()
@@ -339,7 +358,7 @@ func back() -> bool:
 	if _wardrobe.visible:
 		_close_wardrobe()
 		return true
-	for p in [_themes, _daily, _settings, _race]:
+	for p in [_guide, _stats, _themes, _daily, _settings, _race]:
 		if p.visible:
 			_close_panel(p)
 			return true
@@ -784,7 +803,7 @@ func _on_race_claim() -> void:
 		Analytics.log_event("race_reward", {"rank": r, "bamboo": p["bamboo"], "medal": 1 if p["medal"] else 0})
 		GameData.vibrate(40)
 		Sfx.play("buy")
-	GameData.claim_race(p, Race.now())
+	GameData.claim_race(p, Race.now(), r)
 	Analytics.log_event("race_start", {"race_id": GameData.race_id, "level": GameData.level})
 	if p["medal"]:
 		outfit_preview.emit(GameData.outfit.duplicate())
@@ -804,7 +823,7 @@ func _process(delta: float) -> void:
 # --- ayarlar ---
 
 func _build_settings() -> Control:
-	var parts := _panel(560.0, false, func(): _close_panel(_settings))
+	var parts := _panel(690.0, false, func(): _close_panel(_settings))
 	var box: VBoxContainer = parts[1]
 	_panel_title(parts[2], "Settings")
 	for d in [["music", "Music"], ["sfx", "Sounds"], ["vibration", "Vibration"]]:
@@ -818,7 +837,31 @@ func _build_settings() -> Control:
 	_privacy = UiKit.btn("Privacy", Color(0.45, 0.55, 0.45), 400, 84, 32, func(): Ads.show_privacy_options())
 	_privacy.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	box.add_child(_privacy)
+	# Rehber + bize yazın (2026-12-11), altta sürüm
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 16)
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var g := UiKit.btn("Guide", UiKit.BLUE, 230, 84, 30, _open_guide, UiKit.book)
+	g.icon_size = 54.0
+	row.add_child(g)
+	var mail := UiKit.btn("Contact us", UiKit.ORANGE, 230, 84, 28, contact_us)
+	row.add_child(mail)
+	box.add_child(row)
+	_version = UiKit.ink_label("v" + version(), UiKit.MED, 24, Color(UiKit.INK, 0.55))
+	box.add_child(_version)
 	return parts[0]
+
+static func version() -> String:
+	return str(ProjectSettings.get_setting("application/config/version", ""))
+
+const SUPPORT_MAIL := "contact@junivagames.com"
+
+# Destek e-postası: konu satırında sürüm ve seviye (hata bildirimini kolaylaştırır).
+static func contact_us() -> void:
+	var subj := "Snack Balance %s (Android) - level %d" % [version(), GameData.level]
+	OS.shell_open("mailto:%s?subject=%s" % [SUPPORT_MAIL, subj.uri_encode()])
+	Analytics.log_event("contact_tap", {"level": GameData.level})
 
 func _open_settings() -> void:
 	_refresh_settings()
@@ -847,9 +890,179 @@ func _refresh_settings() -> void:
 	_privacy.visible = Ads.privacy_options_required()
 	# kart yüksekliği: Privacy yalnız AB'de görünür, yoksa altta boşluk kalmasın
 	var card: Control = _settings.get_child(1)
-	var h := 540.0 if _privacy.visible else 440.0
+	var h := 690.0 if _privacy.visible else 590.0
 	card.offset_top = -h / 2.0
 	card.offset_bottom = h / 2.0
+
+# --- istatistik (2026-12-11) ---
+
+func _build_stats() -> Control:
+	var parts := _panel(730.0, false, func(): _close_panel(_stats))
+	var box: VBoxContainer = parts[1]
+	_panel_title(parts[2], "Your stats")
+	_stats_box = GridContainer.new()
+	_stats_box.columns = 2
+	_stats_box.add_theme_constant_override("h_separation", 14)
+	_stats_box.add_theme_constant_override("v_separation", 14)
+	_stats_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	box.add_child(_stats_box)
+	_stats_foot = UiKit.ink_label("", UiKit.MED, 28)
+	box.add_child(_stats_foot)
+	return parts[0]
+
+static func _fmt_time(secs: int) -> String:
+	var m := secs / 60
+	if m < 60:
+		return I18n.t("%dm") % maxi(m, 0)
+	return I18n.t("%dh %dm") % [m / 60, m % 60]
+
+func _open_stats() -> void:
+	for c in _stats_box.get_children():
+		c.queue_free()
+	var races := maxi(0, GameData.race_id - 1)
+	var tiles := [
+		[str(GameData.best_level), "Level reached"],
+		[str(GameData.perfect_wins), "Perfect levels"],
+		[str(GameData.snacks_stacked), "Snacks stacked"],
+		[str(GameData.best_win_streak), "Best win streak"],
+		[str(GameData.streak), "Days played"],
+		[str(GameData.swaps_used), "Swaps used"],
+		["%d / %d" % [GameData.podiums, races], "Race podiums"],
+		[str(GameData.bamboo_earned), "Bamboo earned"],
+	]
+	for t in tiles:
+		var cell := PanelContainer.new()
+		cell.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		cell.custom_minimum_size = Vector2(284, 124)
+		cell.add_theme_stylebox_override("panel", UiKit.panel_style(Color(0.93, 0.9, 0.8), 24))
+		var v := VBoxContainer.new()
+		v.alignment = BoxContainer.ALIGNMENT_CENTER
+		v.add_theme_constant_override("separation", -4)
+		v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		v.add_child(UiKit.ink_label(t[0], UiKit.BOLD, 46))
+		var small := UiKit.ink_label(t[1], UiKit.MED, 24, Color(UiKit.INK, 0.7))
+		small.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		small.custom_minimum_size = Vector2(260, 0)
+		v.add_child(small)
+		cell.add_child(v)
+		_stats_box.add_child(cell)
+	_stats_foot.text = tr("Time played: %s") % _fmt_time(int(GameData.play_secs))
+	Analytics.log_event("stats_open", {"level": GameData.best_level})
+	_show_panel(_stats, false)
+
+# --- rehber: yiyecekler ve kurallar (2026-12-11) ---
+# Görülmemiş yiyecek "?" olur ve geleceği seviyeyi söyler (sürpriz bozulmasın, merak kalsın).
+
+const FOOD_INFO := [
+	[Food.Kind.SANDWICH, "Sandwich", "Steady and easy to stack."],
+	[Food.Kind.CHEESE, "Cheese", "Light and flat."],
+	[Food.Kind.TOAST, "Toast", "Very light: good for small fixes."],
+	[Food.Kind.PIZZA, "Pizza", "Sharp top: little sits on it."],
+	[Food.Kind.WATERMELON, "Watermelon", "Very heavy! Balance the other side."],
+	[Food.Kind.APPLE, "Apple", "It rolls! Drop it into a gap."],
+	[Food.Kind.COOKIE, "Cookie", "Flat and grippy: stays put."],
+	[Food.Kind.PUMPKIN, "Pumpkin", "Heavy, but sits well."],
+	[Food.Kind.CAKE, "Cake", "Flat top: easy to stack on."],
+]
+const RULE_INFO := [
+	["hold", "Hold it 3 seconds", "After the last snack, keep it level."],
+	["panda", "Not on the panda!", "Two hits and the level is lost."],
+	["swap", "Swap", "Change a hard snack for an easy one."],
+]
+
+static func food_level(kind: int) -> int:
+	for lv in range(1, 60):
+		if Levels.new_kind(lv) == kind:
+			return lv
+	return 1
+
+func _build_guide() -> Control:
+	var parts := _panel(1110.0, false, func(): _close_panel(_guide))
+	var box: VBoxContainer = parts[1]
+	_panel_title(parts[2], "Guide")
+	_guide_rows = VBoxContainer.new()
+	_guide_rows.add_theme_constant_override("separation", 6)
+	_guide_rows.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	box.add_child(_guide_rows)
+	return parts[0]
+
+func _guide_row(icon: Callable, title: String, desc: String) -> Control:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 14)
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var ic := GuideIcon.new()
+	ic.paint = icon
+	row.add_child(ic)
+	var v := VBoxContainer.new()
+	v.alignment = BoxContainer.ALIGNMENT_CENTER
+	v.add_theme_constant_override("separation", -6)
+	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var t := UiKit.ink_label(title, UiKit.BOLD, 30)
+	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	v.add_child(t)
+	var d := UiKit.ink_label(desc, UiKit.MED, 23, Color(UiKit.INK, 0.72))
+	d.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	d.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	d.custom_minimum_size = Vector2(470, 0)
+	v.add_child(d)
+	row.add_child(v)
+	return row
+
+func _open_guide() -> void:
+	for c in _guide_rows.get_children():
+		c.queue_free()
+	for r in RULE_INFO:
+		var id: String = r[0]
+		_guide_rows.add_child(_guide_row(func(ci: CanvasItem, c: Vector2): GuideIcon.rule(ci, c, id), r[1], r[2]))
+	for f in FOOD_INFO:
+		var kind: int = f[0]
+		var lv := food_level(kind)
+		if GameData.best_level >= lv:
+			_guide_rows.add_child(_guide_row(func(ci: CanvasItem, c: Vector2): GuideIcon.food(ci, c, kind), f[1], f[2]))
+		else:
+			_guide_rows.add_child(_guide_row(func(ci: CanvasItem, c: Vector2): GuideIcon.unknown(ci, c), "???",
+				tr("Arrives at level %d") % lv))
+	Analytics.log_event("guide_open", {"level": GameData.best_level})
+	_show_panel(_guide, false)
+
+class GuideIcon extends Control:
+	var paint := Callable()
+
+	func _init() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		custom_minimum_size = Vector2(84, 74)
+
+	func _draw() -> void:
+		draw_circle(size / 2.0, 36.0, Color(0.93, 0.9, 0.8))
+		if paint.is_valid():
+			paint.call(self, size / 2.0)
+
+	static func food(ci: CanvasItem, c: Vector2, kind: int) -> void:
+		ci.draw_set_transform(c + Vector2(0, 6), 0.0, Vector2(0.85, 0.85))
+		Food.paint(ci, kind)
+		ci.draw_set_transform(Vector2.ZERO)
+
+	static func unknown(ci: CanvasItem, c: Vector2) -> void:
+		ci.draw_string(UiKit.BOLD, c + Vector2(-30, 15), "?", HORIZONTAL_ALIGNMENT_CENTER, 60, 44, Color(UiKit.INK, 0.45))
+
+	static func rule(ci: CanvasItem, c: Vector2, id: String) -> void:
+		match id:
+			"hold":                      # kiriş + üstünde "3"
+				ci.draw_rect(Rect2(c + Vector2(-28, 10), Vector2(56, 8)), Color(0.45, 0.66, 0.3))
+				ci.draw_colored_polygon(PackedVector2Array([c + Vector2(0, 18), c + Vector2(-9, 30), c + Vector2(9, 30)]),
+					Color(0.5, 0.36, 0.24))
+				ci.draw_string_outline(UiKit.BOLD, c + Vector2(-30, 2), "3", HORIZONTAL_ALIGNMENT_CENTER, 60, 40, 8, UiKit.OUTLINE)
+				ci.draw_string(UiKit.BOLD, c + Vector2(-30, 2), "3", HORIZONTAL_ALIGNMENT_CENTER, 60, 40, UiKit.GOLD)
+			"panda":                     # kırmızı kalp
+				var r := 10.0
+				ci.draw_circle(c + Vector2(-r * 0.9, -4), r, UiKit.RED)
+				ci.draw_circle(c + Vector2(r * 0.9, -4), r, UiKit.RED)
+				ci.draw_colored_polygon(PackedVector2Array([c + Vector2(-r * 1.85, -1), c + Vector2(r * 1.85, -1),
+					c + Vector2(0, 22)]), UiKit.RED)
+			"swap":
+				ci.draw_circle(c, 26.0, UiKit.BLUE)
+				UiKit.retry(ci, c, 54.0)
 
 # Çentikli telefonlarda üst öğeleri durum çubuğunun altına it.
 func _apply_top_inset() -> void:
@@ -860,7 +1073,7 @@ func _apply_top_inset() -> void:
 	var inset: float = float(safe.position.y) * get_viewport_rect().size.y / float(win.y)
 	if inset <= 0.0:
 		return
-	for c: Control in [_pill, _gear]:
+	for c: Control in [_pill, _gear, _trophy]:
 		c.offset_top += inset
 		c.offset_bottom += inset
 	_title.offset_top += inset
