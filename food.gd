@@ -14,10 +14,10 @@ const DATA := {
 	Kind.CHEESE:     {"mass": 0.8, "friction": 0.85},
 	Kind.TOAST:      {"mass": 0.6, "friction": 0.8},
 	Kind.PIZZA:      {"mass": 0.7, "friction": 0.8},
-	Kind.WATERMELON: {"mass": 1.8, "friction": 0.8},   # en ağır, düz tabanlı yarım
+	Kind.WATERMELON: {"mass": 1.5, "friction": 0.8},   # en ağır, düz tabanlı yarım (1,8 idi; 2026-12-12 telefonda fazla ağır geldi)
 	Kind.APPLE:      {"mass": 0.45, "friction": 0.5},  # yuvarlanır
 	Kind.COOKIE:     {"mass": 0.5, "friction": 0.95},  # geniş, ince, çok tutucu: nereye konsa durur
-	Kind.PUMPKIN:    {"mass": 1.2, "friction": 0.85},  # ağır (karpuz 1,8, sandviç 1,0), altı düz: iyi oturur
+	Kind.PUMPKIN:    {"mass": 1.2, "friction": 0.85},  # ağır (karpuz 1,5, sandviç 1,0), altı düz: iyi oturur
 	Kind.CAKE:       {"mass": 0.9, "friction": 0.9},   # altı üstü düz, katlı: üstüne rahat konur
 }
 const APPLE_RADIUS := 16.0
