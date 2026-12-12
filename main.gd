@@ -66,6 +66,24 @@ const PANDA_TIP_LEVEL := 2       # "Not on the panda!" uyarısının öğretildi
 # 1. seviye kayıplarının %39'u pandaydı; yeni oyuncu kuralı öğrenmeden kaybetmesin.
 const SOFT_PANDA_LEVEL := 1
 const SOFT_TIP_SECONDS := 2.5
+# Numaralar (2026-12-12): oyuncu kaybedince nedenine göre bir ipucu; ilk karpuz ve elmalarda
+# doğru yeri gösteren halka + pandanın baloncuğu. Sorunu değil çözümü öğretir.
+const HEAVY_MASS := 1.2           # bu ağırlık ve üstü "ağır" (karpuz 1,5, balkabağı 1,2)
+const HEAVY_NEAR := 130.0         # ağır yiyecek pandaya bu kadar yakınsa sorun değil
+const HEAVY_RING_MAX := 150.0     # karpuz halkası pandadan en fazla bu kadar uzakta
+const TRICK_RINGS := 2            # halka her numarada ilk bu kadar yiyecekte gösterilir
+const TRICK_TIP_MAX := 3          # kayıp kartında aynı ipucu en fazla bu kadar kez
+const APPLE_SCAN_RANGE := 250.0   # elma yeri aranan kiriş aralığı (pivot ±)
+const APPLE_SCAN_STEP := 8.0
+const APPLE_SCAN_EVERY := 0.25    # yığın oturdukça yer yeniden aranır (sn)
+const APPLE_WALL_PROBE := 7.0     # elma bu kadar yana kayınca bir şeye değiyorsa o tarafta "duvar" var
+const APPLE_BUBBLE_MAX := 3       # elma düşünce çıkan "boşluk dene" baloncuğu en fazla bu kadar kez
+const TRICK_TIPS := {
+	"heavy": "Tip: Heavy snacks go close to the panda — less tipping!",
+	"apple": "Tip: Drop apples in a gap between snacks — they stay put!",
+	"sides": "Tip: Balance as you go — left, right, left!",
+	"aim": "Tip: Red line = it lands on the panda. Move it first!",
+}
 const FREE_CONTINUE_MAX_LEVEL := 10  # bu seviyeye dek Continue reklamsız (deneme başına 1): oyuncuların
 									 # çoğu ilk seviyelerde bir kayıptan hemen sonra bırakıyordu. 8'di; 2026-11-22:
 									 # reklamlar L8 hedefiyle çakışmasın → L8 hedef, L11 ödüllü Continue, L13 ilk geçiş reklamı
@@ -159,6 +177,15 @@ var _coach_x := 0.0              # 1. seviye hedef halkasının (yumuşatılmı�
 var _coach_food_id := 0          # halkanın ait olduğu yiyecek (yenisinde halka atlar)
 var _balance_tip: PandaTip       # 1. seviye: kiriş eğikken pandanın "Balance it!" baloncuğu
 var _balance_tip_on := false
+var _ring_kind := ""              # "" | "heavy" | "apple": bu yiyecekte numara halkası var
+var _ring_food_id := 0
+var _apple_spot := {}             # {"x": dünya x, "score": 0 açık yer / 1 bir yiyeceğin yanı / 2 iki yiyecek arası}
+var _apple_scan_t := 0.0
+var _apples_lost := 0             # bu denemede kirişten düşen elma
+var _trick_tip: PandaTip          # numara baloncuğu (halka varken ve elma düşünce)
+var _trick_tip_t := 0.0
+var _trick_tip_text := ""
+var _apple_bubble_logged := false
 
 # Bekleyen yiyeceğin nereye ineceğini gösteren kesikli çizgi; pandaya
 # denk geliyorsa kırmızı olur.
@@ -241,6 +268,9 @@ func _ready() -> void:
 	_balance_tip.text = "Balance it!"
 	_balance_tip.color = PandaTip.GREEN
 	$UI.add_child(_balance_tip)
+	_trick_tip = PandaTip.new()
+	_trick_tip.color = PandaTip.GREEN
+	$UI.add_child(_trick_tip)
 	_review = ReviewPrompt.new()
 	add_child(_review)
 	hud.next_pressed.connect(_on_next)
@@ -311,6 +341,11 @@ func _start_level(n: int, retry: bool = false) -> void:
 	phase = Phase.PLAYING
 	panda_hits = 0
 	_soft_tip_t = 0.0
+	_apples_lost = 0
+	_trick_tip_t = 0.0
+	_ring_kind = ""
+	_ring_food_id = 0
+	_apple_bubble_logged = false
 	_drops = 0
 	_doubled = false
 	_swap_used = false
@@ -337,6 +372,8 @@ func _start_level(n: int, retry: bool = false) -> void:
 
 # Kirişi ve pandayı sıfırla, eski yiyecekleri kaldır (yeni seviye ve menüye dönüş).
 func _reset_field() -> void:
+	if _trick_tip:
+		_end_trick_hints()
 	if _swap_lesson:
 		_end_swap_lesson(false)
 	_release_beam()
@@ -506,6 +543,7 @@ func _process(delta: float) -> void:
 	_soft_tip_t = maxf(0.0, _soft_tip_t - delta)
 	_update_panda_tip()
 	_update_balance_tip()
+	_update_trick_tip(delta)
 	if phase == Phase.LOST:   # iniş pandaya ikinci vuruş olduysa
 		return
 	_mark_lost_foods()
@@ -548,10 +586,13 @@ func _mark_lost_foods() -> void:
 			if local.y > 30.0 or absf(local.x) > 320.0:
 				f.set_meta("lost", true)
 				_drops += 1
+				if f.kind == Food.Kind.APPLE:
+					_on_apple_lost()
 				Sfx.play("fall_off", -4.0, 1.0, 0.08)
 
 func _win() -> void:
 	phase = Phase.WON
+	_end_trick_hints()
 	if level == PANDA_TIP_LEVEL:
 		GameData.complete_panda_tip()
 	_swap_hint = false
@@ -649,6 +690,7 @@ func _ask_review_later() -> void:
 # cause: analitik için kısa kod ("tilt" = devrildi, "panda" = pandaya 2. vuruş)
 func _lose(reason: String, cause: String) -> void:
 	phase = Phase.LOST
+	_end_trick_hints()
 	_lose_cause = cause
 	# Continue'dan sonra tekrar kaybedince seri zaten geri yazılmıştı; yeniden sıfırlanır.
 	_streak_lost = GameData.break_win_streak()
@@ -679,7 +721,7 @@ func _lose(reason: String, cause: String) -> void:
 	if level >= SWAP_UNLOCK_LEVEL and GameData.swaps > 0 and not _swap_used:
 		tip = "Tip: Swap a hard food!"
 		_swap_hint = true
-	hud.show_lose(reason, _lose_offer(), tip, _streak_lost)
+	hud.show_lose(reason, _lose_offer(), tip, _streak_lost, _pick_trick(cause))
 	_offer_logged = ""
 	_log_lose_offer()
 	Sfx.play("lose")
@@ -1033,12 +1075,7 @@ func _coaching() -> bool:
 # olarak eğime ve dönme hızına karşı da düzeltir (sağa yatıksa biraz daha sola).
 # Pandanın üstüne düşmesin diye ondan uzak tutulur; boş kirişte pandanın solu.
 func _balance_x(f: Food) -> float:
-	var sum := 0.0
-	for c in food_container.get_children():
-		if c is Food and c != f and c.get_meta("landed", false) \
-				and not c.get_meta("gone", false) and not c.get_meta("lost", false):
-			sum += c.mass * beam.to_local(c.global_position).x
-	var x := -sum / f.mass - rad_to_deg(_beam_angle()) * COACH_TILT_GAIN - beam.angular_velocity * COACH_SPIN_GAIN
+	var x := _balance_rel(f)
 	if absf(x) < COACH_BALANCED:
 		x = -TUTORIAL_OFFSET
 	var min_off := maxf(COACH_PANDA_CLEAR, PANDA_HIT_HALF_WIDTH + f.half_w * 0.5 + 10.0)
@@ -1046,12 +1083,26 @@ func _balance_x(f: Food) -> float:
 		x = min_off * signf(x)
 	return pivot.position.x + clampf(x, -COACH_MAX_OFFSET, COACH_MAX_OFFSET)
 
+# Pivota göre dengeleyen yer (ham; pandadan uzak tutma ve sınırlar uygulanmamış)
+func _balance_rel(f: Food) -> float:
+	var sum := 0.0
+	for c in food_container.get_children():
+		if c is Food and c != f and c.get_meta("landed", false) \
+				and not c.get_meta("gone", false) and not c.get_meta("lost", false):
+			sum += c.mass * beam.to_local(c.global_position).x
+	return -sum / f.mass - rad_to_deg(_beam_angle()) * COACH_TILT_GAIN - beam.angular_velocity * COACH_SPIN_GAIN
+
 func _update_drop_target(f: Food, delta: float) -> void:
-	if not _coaching() or phase != Phase.PLAYING:
+	var mode := "coach" if _coaching() else (_ring_kind if f.get_instance_id() == _ring_food_id else "")
+	if mode == "" or phase != Phase.PLAYING:
 		_hide_drop_target()
 		return
 	# halka kirişle birlikte yumuşakça kayar (dönme hızı terimi titretmesin); yeni yiyecekte atlar
 	var want := _balance_x(f)
+	if mode == "heavy":
+		want = _heavy_x(f)
+	elif mode == "apple":
+		want = _apple_x(f, want, delta)
 	_coach_x = want if f.get_instance_id() != _coach_food_id else lerpf(_coach_x, want, 1.0 - exp(-COACH_SMOOTH * delta))
 	_coach_food_id = f.get_instance_id()
 	var xf := f.global_transform
@@ -1305,6 +1356,12 @@ func _spawn_food() -> void:
 		GameData.save()
 		if GameData.apples_seen >= 2 and not GameData.swap_taught and level >= SWAP_UNLOCK_LEVEL and not _swap_used:
 			_begin_swap_lesson()
+	_ring_kind = _ring_for(f)
+	_ring_food_id = f.get_instance_id()
+	_apple_spot = {}
+	_apple_scan_t = 0.0
+	if _ring_kind != "":
+		Analytics.log_event("trick_ring_shown", {"trick": _ring_kind, "level": level})
 	Sfx.play("pop", -9.0, 1.0, 0.06)
 
 # Seviyenin sıradaki yiyeceği; liste bittiyse (bir yiyecek düştüğü ya da
@@ -1418,6 +1475,180 @@ func _land_food(body: Food) -> void:
 	if not GameData.tutorial_done:
 		GameData.complete_tutorial()
 		Analytics.log_event("tutorial_complete", {"duration_sec": _level_seconds()})
+	if _ring_kind != "" and body.get_instance_id() == _ring_food_id:
+		_ring_landed(body)
 	if body == current_food:
 		current_food = null
 		_spawn_wait = SPAWN_DELAY
+
+# --- numaralar: halka, baloncuk, kayıp ipucu (2026-12-12) ---
+
+# Seviye bitince (kazanma/kaybetme) halka ve baloncuk kartın üstünde kalmasın.
+func _end_trick_hints() -> void:
+	_ring_kind = ""
+	_trick_tip_t = 0.0
+	_trick_tip.hide_tip()
+	if not _coaching():
+		_hide_drop_target()
+
+# Bu yiyecekte numara halkası gösterilsin mi? İlk karpuzlarda "pandaya yakın", ilk elmalarda
+# "iki yiyeceğin arasına". 1. seviye koçu ve Swap dersi varken gösterilmez.
+func _ring_for(f: Food) -> String:
+	if _coaching() or _swap_lesson:
+		return ""
+	if f.kind == Food.Kind.WATERMELON and GameData.ring_heavy < TRICK_RINGS:
+		return "heavy"
+	if f.kind == Food.Kind.APPLE and GameData.ring_apple < TRICK_RINGS:
+		return "apple"
+	return ""
+
+# Ağır yiyecek: dengeleyen tarafta ama pandanın hemen yanında (uzakta tork büyür).
+func _heavy_x(f: Food) -> float:
+	var rel := _balance_rel(f)
+	var side := signf(rel) if absf(rel) > COACH_BALANCED else -1.0
+	var min_off := maxf(COACH_PANDA_CLEAR, PANDA_HIT_HALF_WIDTH + f.half_w * 0.5 + 10.0)
+	return pivot.position.x + side * clampf(absf(rel), min_off, maxf(min_off, HEAVY_RING_MAX))
+
+func _apple_x(f: Food, balance: float, delta: float) -> float:
+	_apple_scan_t -= delta
+	if _apple_scan_t <= 0.0 or _apple_spot.is_empty():
+		_apple_scan_t = APPLE_SCAN_EVERY
+		_apple_spot = _find_apple_spot(f, balance)
+	return _apple_spot["x"]
+
+# Elmanın yuvarlanmayacağı yer: kiriş boyunca bırakma yerlerini dener, elmanın ineceği
+# noktada iki yanında da bir şey varsa (iki yiyecek arası çukur / boşluk) en iyisi; yoksa
+# bir yiyeceğin yanı (kiriş eğikse alçak taraftaki yanı). Hiçbiri yoksa dengeleyen yer.
+# Eşitlikte dengeleyen yere en yakın olan seçilir. Pandanın üstü ve yakını hiç denenmez.
+func _find_apple_spot(f: Food, balance: float) -> Dictionary:
+	var space := get_world_2d().direct_space_state
+	var best := {"x": balance, "score": 0}
+	var best_d := INF
+	var min_off := maxf(COACH_PANDA_CLEAR, PANDA_HIT_HALF_WIDTH + f.half_w * 0.5 + 10.0)
+	var tilt := rad_to_deg(_beam_angle())
+	var downhill := 0 if absf(tilt) < 3.0 else (1 if tilt > 0.0 else -1)   # +: sağ alçakta
+	var motion := Vector2(0, 1400)
+	var rel := -APPLE_SCAN_RANGE
+	while rel <= APPLE_SCAN_RANGE:
+		if absf(rel) >= min_off:
+			var xf := Transform2D(0.0, Vector2(pivot.position.x + rel, f.global_position.y))
+			var res := space.cast_motion(_shape_query(f, xf, motion))
+			if res.size() > 1 and res[0] < 1.0:
+				var land := xf.translated(motion * res[0])
+				if not _lands_on_panda(f, xf.translated(motion * res[1])):
+					var score := _apple_walls(f, land, downhill)
+					var d := absf(land.origin.x - balance)
+					if score > best["score"] or (score == best["score"] and score > 0 and d < best_d):
+						best = {"x": land.origin.x, "score": score}
+						best_d = d
+		rel += APPLE_SCAN_STEP
+	return best
+
+func _apple_walls(f: Food, land: Transform2D, downhill: int) -> int:
+	var space := get_world_2d().direct_space_state
+	var left := not space.intersect_shape(_shape_query(f, land.translated(Vector2(-APPLE_WALL_PROBE, -4.0)), Vector2.ZERO), 1).is_empty()
+	var right := not space.intersect_shape(_shape_query(f, land.translated(Vector2(APPLE_WALL_PROBE, -4.0)), Vector2.ZERO), 1).is_empty()
+	if left and right:
+		return 2
+	if (left and downhill <= 0) or (right and downhill >= 0):
+		return 1
+	return 0
+
+func _ring_landed(body: Food) -> void:
+	var hit := absf(body.global_position.x - _coach_x) < COACH_TOLERANCE * 1.5
+	if _ring_kind == "heavy":
+		GameData.ring_heavy += 1
+	else:
+		GameData.ring_apple += 1
+	GameData.save()
+	Analytics.log_event("trick_ring_used", {"trick": _ring_kind, "level": level, "hit": 1 if hit else 0})
+	_ring_kind = ""
+	_hide_drop_target()
+
+func _ring_text() -> String:
+	if _ring_kind == "heavy":
+		return "Close to the panda!"
+	match int(_apple_spot.get("score", 0)):
+		2: return "In the gap — no rolling!"
+		1: return "Next to a snack!"
+	return "Apples roll away!"
+
+func _on_apple_lost() -> void:
+	if phase != Phase.PLAYING or GameData.trick_count("apple_bubble") >= APPLE_BUBBLE_MAX:
+		return
+	_trick_tip_text = "Try a gap between snacks!"
+	_trick_tip_t = 2.8
+	if not _apple_bubble_logged:
+		_apple_bubble_logged = true
+		GameData.add_trick("apple_bubble")
+		Analytics.log_event("trick_tip_shown", {"trick": "apple", "level": level, "where": "bubble"})
+
+# Pandanın yeşil baloncuğu: halka varken numarayı söyler; elma düşünce kısa bir öneri.
+func _update_trick_tip(delta: float) -> void:
+	_trick_tip_t = maxf(0.0, _trick_tip_t - delta)
+	var f := current_food
+	var ring_on := _drop_target.active and _ring_kind != "" and f != null \
+		and f.get_instance_id() == _ring_food_id and phase == Phase.PLAYING
+	var text := ""
+	if ring_on:
+		text = _ring_text()
+	elif _trick_tip_t > 0.0 and (phase == Phase.PLAYING or phase == Phase.HOLDING):
+		text = _trick_tip_text
+	if text == "" or _panda_tip_on or _balance_tip_on:
+		_trick_tip.hide_tip()
+		return
+	if text != _trick_tip.text:
+		_trick_tip.text = text
+		_trick_tip.hide_tip()          # yeni metin yeniden "pop" yapsın
+	_trick_tip.flip = ring_on and _coach_x > pivot.position.x   # baloncuk halkayı kapatmasın
+	_trick_tip.show_at(panda.get_global_transform_with_canvas() * Vector2(0, -68))
+
+# Kayıp kartının ipucu: kaybın nedenine uyan, henüz TRICK_TIP_MAX kez gösterilmemiş ilk numara.
+func _pick_trick(cause: String) -> String:
+	var ids: Array[String] = []
+	if cause == "panda":
+		ids = ["aim"]
+	elif cause == "tilt":
+		if _heavy_far():
+			ids.append("heavy")
+		if _apples_lost > 0:
+			ids.append("apple")
+		if _one_sided():
+			ids.append("sides")
+	for id in ids:
+		if GameData.trick_count(id) < TRICK_TIP_MAX:
+			GameData.add_trick(id)
+			Analytics.log_event("trick_tip_shown", {"trick": id, "level": level, "where": "lose"})
+			return TRICK_TIPS[id]
+	return ""
+
+func _settled_foods() -> Array:
+	var out := []
+	for c in food_container.get_children():
+		if c is Food and c.get_meta("landed", false) and not c.get_meta("gone", false) and not c.get_meta("lost", false):
+			out.append(c)
+	return out
+
+# Devrilen tarafta pandadan uzak duran ağır bir yiyecek var mı?
+func _heavy_far() -> bool:
+	var side := signf(_beam_angle())
+	for c in _settled_foods():
+		var lx := beam.to_local(c.global_position).x
+		if c.mass >= HEAVY_MASS and signf(lx) == side and absf(lx) > HEAVY_NEAR:
+			return true
+	return false
+
+# Yük tek tarafa mı yığılmış? (devrilen tarafın ağırlığı diğerinin en az iki katı)
+func _one_sided() -> bool:
+	var side := signf(_beam_angle())
+	var m_tip := 0.0
+	var m_other := 0.0
+	var n_tip := 0
+	for c in _settled_foods():
+		var lx := beam.to_local(c.global_position).x
+		if signf(lx) == side:
+			m_tip += c.mass
+			n_tip += 1
+		else:
+			m_other += c.mass
+	return n_tip >= 2 and m_tip >= 2.0 * m_other

@@ -11,7 +11,11 @@ const BOLD := preload("res://fonts/Fredoka-Bold.ttf")
 const MED := preload("res://fonts/Fredoka-Medium.ttf")
 const INK := Color(0.17, 0.14, 0.16)
 const OUTLINE := Color(0.16, 0.24, 0.16, 0.8)
-const GREEN := Color(0.36, 0.76, 0.33)
+# Ana düğme rengi: zümrüt. Eski yaprak yeşili (0.36, 0.76, 0.33) bambu ve çimle aynı
+# ton/parlaklıktaydı, düğmeler arka plana karışıyordu (2026-12-12).
+const GREEN := Color(0.12, 0.68, 0.52)
+# Kazan/kaybet/duraklat kartlarının arkası: koyu lacivert, arkadaki yeşilleri soldurur
+const DIM := Color(0.04, 0.06, 0.13, 0.62)
 const ORANGE := Color(1.0, 0.6, 0.22)
 const BLUE := Color(0.32, 0.6, 0.95)
 const RED := Color(0.93, 0.3, 0.3)

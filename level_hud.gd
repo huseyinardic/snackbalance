@@ -10,6 +10,8 @@ extends Control
 
 const GOLD := Color(1.0, 0.84, 0.35)
 const OUTLINE := Color(0.16, 0.24, 0.16, 0.8)
+const PAUSE_DAY := Color(0.22, 0.27, 0.36)
+const PAUSE_SUNSET := Color(0.36, 0.6, 0.34)
 const CONFETTI_COLORS := [Color(0.98, 0.36, 0.36), Color(1.0, 0.8, 0.25), Color(0.35, 0.8, 0.45),
 	Color(0.35, 0.6, 0.98), Color(0.9, 0.45, 0.9)]
 
@@ -24,6 +26,8 @@ var _hold_num: Label
 var _banner: Control
 var _banner_title: Label
 var _banner_sub: Label
+var _trick_box: PanelContainer   # kayıp kartında kaybın nedenine göre numara ipucu (krem plaka)
+var _trick_label: Label
 var _intro: Control
 var _intro_title: Label
 var _intro_hint: Label
@@ -315,7 +319,9 @@ func _ready() -> void:
 	_banner.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_banner.visible = false
-	_banner.add_child(UiKit.Blocker.new())
+	var dim := UiKit.Blocker.new()
+	dim.color = UiKit.DIM
+	_banner.add_child(dim)
 	_card_box = VBoxContainer.new()
 	_card_box.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
 	_card_box.grow_horizontal = Control.GROW_DIRECTION_BOTH
@@ -351,6 +357,32 @@ func _ready() -> void:
 	_goal.custom_minimum_size = Vector2(500, 90)
 	_goal.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	_card_box.add_child(_goal)
+	_trick_box = PanelContainer.new()
+	_trick_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_trick_box.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	var tsb := StyleBoxFlat.new()
+	tsb.bg_color = Color(1.0, 0.97, 0.86)
+	tsb.set_corner_radius_all(26)
+	tsb.set_border_width_all(4)
+	tsb.border_color = GOLD
+	tsb.content_margin_left = 26
+	tsb.content_margin_right = 26
+	tsb.content_margin_top = 14
+	tsb.content_margin_bottom = 16
+	tsb.anti_aliasing = true
+	_trick_box.add_theme_stylebox_override("panel", tsb)
+	_trick_label = Label.new()
+	_trick_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_trick_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_trick_label.custom_minimum_size = Vector2(500, 0)
+	_trick_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_trick_label.add_theme_font_override("font", _med)
+	_trick_label.add_theme_font_size_override("font_size", 30)
+	_trick_label.add_theme_color_override("font_color", Color(0.24, 0.17, 0.1))
+	_trick_label.add_theme_constant_override("line_spacing", -2)
+	_trick_box.add_child(_trick_label)
+	_trick_box.visible = false
+	_card_box.add_child(_trick_box)
 	_banner_sub = _label("", _med, 32, Color.WHITE)
 	_card_box.add_child(_banner_sub)
 	var gap := Control.new()
@@ -376,7 +408,7 @@ func _ready() -> void:
 	add_child(_banner)
 
 	# oyun sırasında sol üstte duraklat
-	_pause_btn = UiKit.btn("", Color(0.36, 0.6, 0.34), 88, 88, 30, func(): pause_pressed.emit(), UiKit.pause)
+	_pause_btn = UiKit.btn("", PAUSE_DAY, 88, 88, 30, func(): pause_pressed.emit(), UiKit.pause)
 	_pause_btn.icon_size = 72.0
 	_pause_btn.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
 	_pause_btn.offset_left = 22.0
@@ -404,7 +436,7 @@ func _ready() -> void:
 	_pause.process_mode = Node.PROCESS_MODE_ALWAYS
 	_pause.visible = false
 	var pb := UiKit.Blocker.new()
-	pb.color = Color(0, 0, 0, 0.55)
+	pb.color = UiKit.DIM
 	_pause.add_child(pb)
 	var pbox := VBoxContainer.new()
 	pbox.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
@@ -676,6 +708,9 @@ func _apply_top_inset() -> void:
 func setup_level(level: int, foods: Array, hint: String, golden: Array = []) -> void:
 	_title.text = tr("LEVEL %d") % level
 	_hint.text = hint
+	# duraklat: gündüzde gri-mavi (yeşil bambulara karışmasın), Sunset'te yeşil (mor bambularda net)
+	_pause_btn.color = PAUSE_DAY if GameData.theme == "day" else PAUSE_SUNSET
+	_pause_btn.queue_redraw()
 	for c in _progress.get_children():
 		c.queue_free()
 	var icon_w := clampf(640.0 / foods.size() - 6.0, 30.0, 52.0)
@@ -730,6 +765,7 @@ func hide_hold() -> void:
 # rewards: [[yazı, miktar], ...]; goal: Accessories.next_goal sonucu ({} = hepsi alındı).
 func show_win(level: int, rewards: Array, total: int, perfect: bool, goal: Dictionary, bamboo: int,
 		new_theme: bool, offer_double: bool) -> void:
+	_trick_box.visible = false
 	hide_hold()
 	_won = true
 	_clear_rewards()
@@ -815,8 +851,10 @@ func set_ad_visible(on: bool) -> void:
 
 # offer: "" | "swap" | "continue_panda" | "continue_tilt" (+ "_free": reklamsız) (main.gd _lose_offer)
 # streak_lost: bu kayıpla sıfırlanan galibiyet serisi (Continue teklifi varsa "koru" yazar).
-func show_lose(reason: String, offer: String = "", tip: String = "", streak_lost: int = 0) -> void:
+func show_lose(reason: String, offer: String = "", tip: String = "", streak_lost: int = 0, trick: String = "") -> void:
 	hide_hold()
+	_trick_label.text = tr(trick)
+	_trick_box.visible = trick != ""
 	_won = false
 	_tip = tip
 	_streak_risk = streak_lost
@@ -997,6 +1035,7 @@ func _show_banner(title: String, col: Color) -> void:
 	_banner_title.add_theme_font_size_override("font_size", 72 if longest <= 12 else 56)
 	for b in [_btn_ad, _btn_main, _btn_home]:
 		b.queue_redraw()
+	_hint.modulate.a = 0.0        # seviye ipucu ("New: …") kart başlığının arkasından görünmesin
 	_banner.visible = true
 	_banner.modulate.a = 0.0
 	create_tween().tween_property(_banner, "modulate:a", 1.0, 0.2)
@@ -1007,6 +1046,7 @@ func _show_banner(title: String, col: Color) -> void:
 
 func hide_banner() -> void:
 	_banner.visible = false
+	_hint.modulate.a = 1.0
 
 # Seviye başında ortada kısa giriş kartı; yeni yiyecek varsa simgesiyle tanıtılır.
 func show_intro(level: int, hint: String, new_kind: int, duration: float) -> void:

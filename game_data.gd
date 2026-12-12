@@ -61,6 +61,10 @@ var tutorial_done := false      # ilk seviyedeki sürükle-bırak eli artık gö
 var panda_tip_done := false     # 2. seviyedeki "Not on the panda!" uyarısı artık gösterilmez
 var apples_seen := 0             # oyuncunun önüne gelen elma sayısı (Swap dersi 2. elmada)
 var swap_taught := false         # Swap bir kez zorla öğretildi (2026-11-16)
+# Numaralar (2026-12-12): kayıp kartı ipuçları ve ilk karpuz/elmada gösterilen halka
+var trick_tips := {}             # ipucu id -> kaç kez gösterildi ("heavy", "apple", "sides", "aim", "apple_bubble")
+var ring_heavy := 0              # karpuz halkasıyla konan karpuz sayısı (main.TRICK_RINGS'e kadar)
+var ring_apple := 0              # elma halkasıyla konan elma sayısı
 var is_new := true               # kayıt dosyası yoktu: ilk açılış (menü atlanır, direkt 1. seviye)
 # İstatistik kartı (stats_card.gd, 2026-12-11). Alanı olmayan eski kayıtlarda bilinen veriden tahmin edilir.
 var perfect_wins := 0            # pandaya değmeden ve hiç düşürmeden kazanılan seviye
@@ -94,6 +98,11 @@ func load_data() -> void:
 	apples_seen = maxi(0, int(cfg.get_value("progress", "apples_seen", 0)))
 	# alanın olmadığı eski kayıt: elma bölümlerini (8-9) geçmiş oyuncuya ders yeniden gösterilmez
 	swap_taught = cfg.get_value("progress", "swap_taught", best_level >= 10)
+	var tt = cfg.get_value("progress", "trick_tips", {})
+	trick_tips = tt if tt is Dictionary else {}
+	# alanın olmadığı eski kayıt: karpuzla/elmayla zaten epey oynamış oyuncuya halka gösterilmez
+	ring_heavy = maxi(0, int(cfg.get_value("progress", "ring_heavy", 2 if best_level >= 8 else 0)))
+	ring_apple = maxi(0, int(cfg.get_value("progress", "ring_apple", 2 if best_level >= 10 else 0)))
 	swaps = maxi(0, int(cfg.get_value("progress", "swaps", SWAP_START)))
 	win_streak = maxi(0, int(cfg.get_value("progress", "win_streak", 0)))
 	race_id = int(cfg.get_value("race", "id", 0))
@@ -134,6 +143,9 @@ func save() -> void:
 	cfg.set_value("progress", "panda_tip_done", panda_tip_done)
 	cfg.set_value("progress", "apples_seen", apples_seen)
 	cfg.set_value("progress", "swap_taught", swap_taught)
+	cfg.set_value("progress", "trick_tips", trick_tips)
+	cfg.set_value("progress", "ring_heavy", ring_heavy)
+	cfg.set_value("progress", "ring_apple", ring_apple)
 	cfg.set_value("progress", "swaps", swaps)
 	cfg.set_value("progress", "win_streak", win_streak)
 	cfg.set_value("race", "id", race_id)
@@ -206,6 +218,13 @@ func complete_tutorial() -> void:
 	if tutorial_done:
 		return
 	tutorial_done = true
+	save()
+
+func trick_count(id: String) -> int:
+	return int(trick_tips.get(id, 0))
+
+func add_trick(id: String) -> void:
+	trick_tips[id] = trick_count(id) + 1
 	save()
 
 func complete_panda_tip() -> void:

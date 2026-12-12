@@ -7,6 +7,17 @@ class_name I18n
 # Marka ve hayvan adları (Snack Balance, Koala Kiki...) çevrilmez.
 
 const PT := {
+	# numaralar (2026-12-12)
+	"New: Watermelon — keep it near the panda!": "Novo: Melancia — deixe perto do panda!",
+	"New: Apple — drop it in a gap!": "Novo: Maçã — solte num vão!",
+	"Tip: Heavy snacks go close to the panda — less tipping!": "Dica: lanches pesados vão perto do panda — balança menos!",
+	"Tip: Drop apples in a gap between snacks — they stay put!": "Dica: solte maçãs num vão entre lanches — elas não rolam!",
+	"Tip: Balance as you go — left, right, left!": "Dica: equilibre aos poucos — esquerda, direita, esquerda!",
+	"Tip: Red line = it lands on the panda. Move it first!": "Dica: linha vermelha = cai no panda. Mova antes!",
+	"Close to the panda!": "Perto do panda!",
+	"In the gap — no rolling!": "No vão — sem rolar!",
+	"Next to a snack!": "Ao lado de um lanche!",
+	"Try a gap between snacks!": "Tente um vão entre lanches!",
 	"Cookie": "Biscoito",
 	"Pumpkin": "Abóbora",
 	"Cake": "Bolo",
@@ -193,6 +204,17 @@ const PT := {
 }
 
 const TR := {
+	# numaralar (2026-12-12)
+	"New: Watermelon — keep it near the panda!": "Yeni: Karpuz — pandaya yakın koy!",
+	"New: Apple — drop it in a gap!": "Yeni: Elma — bir boşluğa bırak!",
+	"Tip: Heavy snacks go close to the panda — less tipping!": "İpucu: Ağır yiyecekleri pandaya yakın koy — daha az devrilir!",
+	"Tip: Drop apples in a gap between snacks — they stay put!": "İpucu: Elmayı iki yiyecek arasındaki boşluğa bırak — yuvarlanmaz!",
+	"Tip: Balance as you go — left, right, left!": "İpucu: Dengeyi baştan kur — sol, sağ, sol!",
+	"Tip: Red line = it lands on the panda. Move it first!": "İpucu: Kırmızı çizgi = pandaya düşer. Önce kaydır!",
+	"Close to the panda!": "Pandaya yakın!",
+	"In the gap — no rolling!": "Boşluğa — yuvarlanmaz!",
+	"Next to a snack!": "Bir yiyeceğin yanına!",
+	"Try a gap between snacks!": "Yiyecekler arasında boşluk dene!",
 	"Cookie": "Kurabiye",
 	"Pumpkin": "Kabak",
 	"Cake": "Pasta",
@@ -380,6 +402,17 @@ const TR := {
 
 # İspanyolca (Latin Amerika, "tú"): bütün "es" yerellerini karşılar.
 const ES := {
+	# numaralar (2026-12-12)
+	"New: Watermelon — keep it near the panda!": "Nuevo: Sandía — ¡déjala cerca del panda!",
+	"New: Apple — drop it in a gap!": "Nuevo: Manzana — ¡suéltala en un hueco!",
+	"Tip: Heavy snacks go close to the panda — less tipping!": "Consejo: lo pesado va cerca del panda — ¡se inclina menos!",
+	"Tip: Drop apples in a gap between snacks — they stay put!": "Consejo: suelta las manzanas en un hueco entre snacks — ¡no ruedan!",
+	"Tip: Balance as you go — left, right, left!": "Consejo: equilibra sobre la marcha — ¡izquierda, derecha, izquierda!",
+	"Tip: Red line = it lands on the panda. Move it first!": "Consejo: línea roja = cae sobre el panda. ¡Muévelo antes!",
+	"Close to the panda!": "¡Cerca del panda!",
+	"In the gap — no rolling!": "En el hueco — ¡no rueda!",
+	"Next to a snack!": "¡Junto a un snack!",
+	"Try a gap between snacks!": "¡Prueba un hueco entre snacks!",
 	"Cookie": "Galleta",
 	"Pumpkin": "Calabaza",
 	"Cake": "Pastel",
@@ -567,6 +600,17 @@ const ES := {
 
 # Endonezce ("kamu"). Eski Android'ler dili "in" diye bildirir; setup() onu "id"ye çevirir.
 const ID := {
+	# numaralar (2026-12-12)
+	"New: Watermelon — keep it near the panda!": "Baru: Semangka — taruh dekat panda!",
+	"New: Apple — drop it in a gap!": "Baru: Apel — jatuhkan di celah!",
+	"Tip: Heavy snacks go close to the panda — less tipping!": "Tips: Camilan berat taruh dekat panda — tidak mudah miring!",
+	"Tip: Drop apples in a gap between snacks — they stay put!": "Tips: Jatuhkan apel di celah antara camilan — tidak menggelinding!",
+	"Tip: Balance as you go — left, right, left!": "Tips: Seimbangkan sambil jalan — kiri, kanan, kiri!",
+	"Tip: Red line = it lands on the panda. Move it first!": "Tips: Garis merah = jatuh ke panda. Geser dulu!",
+	"Close to the panda!": "Dekat panda!",
+	"In the gap — no rolling!": "Di celah — tak menggelinding!",
+	"Next to a snack!": "Di samping camilan!",
+	"Try a gap between snacks!": "Coba celah antara camilan!",
 	"Cookie": "Kue kering",
 	"Pumpkin": "Labu",
 	"Cake": "Kue",
@@ -754,6 +798,17 @@ const ID := {
 
 # Almanca ("du"). Uzun kelimeler: Btn ve GoalBar yazıyı sığmazsa küçültür.
 const DE := {
+	# numaralar (2026-12-12)
+	"New: Watermelon — keep it near the panda!": "Neu: Melone — nah an den Panda!",
+	"New: Apple — drop it in a gap!": "Neu: Apfel — ab in eine Lücke!",
+	"Tip: Heavy snacks go close to the panda — less tipping!": "Tipp: Schweres nah an den Panda — kippt weniger!",
+	"Tip: Drop apples in a gap between snacks — they stay put!": "Tipp: Äpfel in eine Lücke zwischen Snacks — sie rollen nicht!",
+	"Tip: Balance as you go — left, right, left!": "Tipp: Gleich ausbalancieren — links, rechts, links!",
+	"Tip: Red line = it lands on the panda. Move it first!": "Tipp: Rote Linie = landet auf dem Panda. Erst verschieben!",
+	"Close to the panda!": "Nah am Panda!",
+	"In the gap — no rolling!": "In die Lücke — rollt nicht!",
+	"Next to a snack!": "Neben einen Snack!",
+	"Try a gap between snacks!": "Probier eine Lücke zwischen Snacks!",
 	"Cookie": "Keks",
 	"Pumpkin": "Kürbis",
 	"Cake": "Kuchen",
@@ -940,6 +995,17 @@ const DE := {
 }
 
 const KO := {
+	# numaralar (2026-12-12)
+	"New: Watermelon — keep it near the panda!": "새 간식: 수박 — 판다 가까이 놓아요!",
+	"New: Apple — drop it in a gap!": "새 간식: 사과 — 틈에 떨어뜨려요!",
+	"Tip: Heavy snacks go close to the panda — less tipping!": "팁: 무거운 간식은 판다 가까이 — 덜 기울어요!",
+	"Tip: Drop apples in a gap between snacks — they stay put!": "팁: 사과는 간식 사이 틈에 — 굴러가지 않아요!",
+	"Tip: Balance as you go — left, right, left!": "팁: 그때그때 균형 — 왼쪽, 오른쪽, 왼쪽!",
+	"Tip: Red line = it lands on the panda. Move it first!": "팁: 빨간 선 = 판다 위로 떨어져요. 먼저 옮겨요!",
+	"Close to the panda!": "판다 가까이!",
+	"In the gap — no rolling!": "틈에 쏙 — 안 굴러가요!",
+	"Next to a snack!": "간식 옆에!",
+	"Try a gap between snacks!": "간식 사이 틈을 노려요!",
 	"Cookie": "쿠키",
 	"Pumpkin": "호박",
 	"Cake": "케이크",
@@ -1119,6 +1185,17 @@ const KO := {
 }
 
 const JA := {
+	# numaralar (2026-12-12)
+	"New: Watermelon — keep it near the panda!": "新しいおやつ：スイカ — パンダの近くに！",
+	"New: Apple — drop it in a gap!": "新しいおやつ：リンゴ — すき間に落とそう！",
+	"Tip: Heavy snacks go close to the panda — less tipping!": "ヒント：重いおやつはパンダの近くに — 傾きにくい！",
+	"Tip: Drop apples in a gap between snacks — they stay put!": "ヒント：リンゴはおやつのすき間に — 転がらない！",
+	"Tip: Balance as you go — left, right, left!": "ヒント：こまめにバランス — 左、右、左！",
+	"Tip: Red line = it lands on the panda. Move it first!": "ヒント：赤い線＝パンダに落ちる。先に動かそう！",
+	"Close to the panda!": "パンダの近くに！",
+	"In the gap — no rolling!": "すき間に — 転がらない！",
+	"Next to a snack!": "おやつのとなりに！",
+	"Try a gap between snacks!": "おやつのすき間をねらおう！",
 	"Cookie": "クッキー",
 	"Pumpkin": "かぼちゃ",
 	"Cake": "ケーキ",
@@ -1298,6 +1375,17 @@ const JA := {
 }
 
 const FR := {
+	# numaralar (2026-12-12)
+	"New: Watermelon — keep it near the panda!": "Nouveau : Pastèque — près du panda !",
+	"New: Apple — drop it in a gap!": "Nouveau : Pomme — lâche-la dans un creux !",
+	"Tip: Heavy snacks go close to the panda — less tipping!": "Astuce : le lourd près du panda — ça penche moins !",
+	"Tip: Drop apples in a gap between snacks — they stay put!": "Astuce : lâche les pommes dans un creux entre deux en-cas — elles ne roulent plus !",
+	"Tip: Balance as you go — left, right, left!": "Astuce : équilibre au fur et à mesure — gauche, droite, gauche !",
+	"Tip: Red line = it lands on the panda. Move it first!": "Astuce : ligne rouge = ça tombe sur le panda. Décale d'abord !",
+	"Close to the panda!": "Près du panda !",
+	"In the gap — no rolling!": "Dans le creux — ça ne roule pas !",
+	"Next to a snack!": "À côté d'un en-cas !",
+	"Try a gap between snacks!": "Essaie un creux entre deux en-cas !",
 	"Cookie": "Cookie",
 	"Pumpkin": "Citrouille",
 	"Cake": "Gâteau",
