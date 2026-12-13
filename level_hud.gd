@@ -19,7 +19,7 @@ var _bold: Font = preload("res://fonts/Fredoka-Bold.ttf")
 var _med: Font = preload("res://fonts/Fredoka-Medium.ttf")
 
 var _title: Label
-var _progress: HBoxContainer
+var _progress: QueueBar
 var _hint: Label
 var _hold_box: VBoxContainer
 var _hold_num: Label
@@ -44,11 +44,14 @@ var _lives: LivesView
 var _fly_heart: FlyingHeart
 var _fly_tween: Tween
 var _card_box: VBoxContainer
-var _perfect: Label
-var _rewards: VBoxContainer
 var _total: HBoxContainer
 var _total_label: Label
-var _goal: GoalBar
+var _stars: StarsRow
+var _ribbon: Ribbon
+var _card_panda: PandaArt
+var _extras: Label             # yıldız dışı ödüller (zor bölüm, sandık, seri) tek satır
+var _row_a: HBoxContainer       # büyük ana düğme
+var _row_b: HBoxContainer       # ikinci düğme + ev
 var _new_theme: Label
 var _race_line: Label
 var _race_pop: Control
@@ -202,39 +205,159 @@ class FlyingHeart extends Control:
 	func _draw() -> void:
 		LivesView.heart(self, Vector2.ZERO, 17.0, true)
 
-# Kazanma kartında sıradaki aksesuar hedefi: "Next: Chef Hat" + dolum çubuğu.
-class GoalBar extends Control:
-	var item_name := ""
-	var have := 0
-	var need := 1
+# Üst şerit (2026-12-13): solda havada bekleyenden SONRA gelecek en çok 3 yiyecek (ilki büyük ve
+# yeşil halkalı, sonra küçülür; Panda Yarışı altın jetonu simgenin köşesinde), sağda bölmeli
+# ilerleme + "6/11". Eski 12 minik simgenin yerine: okunur ve planlama bilgisi korunur.
+class QueueBar extends Control:
+	var q: Array = []          # [[tür, altın mı], ...]
+	var done := 0
+	var target := 1
+	var flash := 0.0:          # yeni dolan bölme parlar (1 → 0)
+		set(v):
+			flash = v
+			queue_redraw()
+	func _init() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+	func set_queue(items: Array) -> void:
+		if items != q:
+			q = items.duplicate(true)
+			queue_redraw()
+	func _draw() -> void:
+		var sb := UiKit.panel_style(Color(1.0, 0.98, 0.93, 0.95), int(size.y / 2.0))
+		sb.shadow_size = 6
+		sb.set_border_width_all(3)
+		draw_style_box(sb, Rect2(Vector2.ZERO, size))
+		var cy := size.y / 2.0
+		var cx := [46.0, 108.0, 158.0]
+		var rr := [29.0, 23.0, 18.0]
+		var ks := [0.62, 0.48, 0.37]
+		for i in mini(q.size(), 3):
+			var c := Vector2(cx[i], cy)
+			draw_circle(c, rr[i], Color(0.86, 0.94, 0.89) if i == 0 else Color(0.91, 0.94, 0.91))
+			if i == 0:
+				draw_arc(c, rr[i], 0.0, TAU, 32, UiKit.GREEN, 3.0, true)
+			draw_set_transform(c + Vector2(0, 3), 0.0, Vector2(ks[i], ks[i]))
+			Food.paint(self, q[i][0])
+			draw_set_transform(Vector2.ZERO)
+			if q[i][1]:
+				Race.coin(self, c + Vector2(rr[i] * 0.75, -rr[i] * 0.75), 9.0 if i == 0 else 7.0)
+		var txt := "%d/%d" % [mini(done, target), target]
+		var tw := UiKit.BOLD.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 30).x
+		var x0 := 196.0
+		var w := size.x - x0 - tw - 34.0
+		var gap := 4.0 if target <= 16 else 2.0
+		var sw := (w - gap * (target - 1)) / float(target)
+		for i in target:
+			var r := Rect2(Vector2(x0 + i * (sw + gap), cy - 9.0), Vector2(sw, 18))
+			var s2 := StyleBoxFlat.new()
+			s2.bg_color = UiKit.GREEN if i < done else Color(0.86, 0.84, 0.8)
+			if i == done - 1 and flash > 0.0:
+				s2.bg_color = UiKit.GREEN.lerp(Color(0.75, 1.0, 0.6), flash)
+				r = r.grow(3.0 * flash)
+			s2.set_corner_radius_all(6)
+			draw_style_box(s2, r)
+		draw_string(UiKit.BOLD, Vector2(size.x - tw - 22.0, cy + 11.0), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 30, UiKit.INK)
+
+# Kartın başlık kurdelesi (yeşil: kazandın, kırmızı: kaybettin); uzun yazı küçülür.
+class Ribbon extends Control:
+	var text := ""
+	var col := UiKit.GREEN
 	func _init() -> void:
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
 	func _draw() -> void:
-		var ready := have >= need
-		var head := (tr("Ready to buy: %s!") if ready else tr("Next: %s")) % tr(item_name)
-		var fs := 30                                     # uzun çevirilerde yazı küçülür
-		var tw := UiKit.BOLD.get_string_size(head, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
-		if tw > size.x - 10:
-			fs = maxi(18, int(fs * (size.x - 10) / tw))
-		draw_string_outline(UiKit.BOLD, Vector2(0, 30), head, HORIZONTAL_ALIGNMENT_CENTER, size.x, fs, 7, OUTLINE)
-		draw_string(UiKit.BOLD, Vector2(0, 30), head, HORIZONTAL_ALIGNMENT_CENTER, size.x, fs, GOLD if ready else Color.WHITE)
-		var r := Rect2(30, 46, size.x - 40, 38)
-		var bg := StyleBoxFlat.new()
-		bg.bg_color = Color(0.1, 0.15, 0.1, 0.6)
-		bg.set_corner_radius_all(19)
-		bg.border_color = Color(1, 1, 1, 0.8)
-		bg.set_border_width_all(3)
-		draw_style_box(bg, r)
-		var k := clampf(float(have) / float(need), 0.0, 1.0)
-		if k > 0.0:
-			var fill := StyleBoxFlat.new()
-			fill.bg_color = UiKit.GREEN if ready else GOLD
-			fill.set_corner_radius_all(15)
-			draw_style_box(fill, Rect2(r.position + Vector2(4, 4), Vector2(maxf(30.0, (r.size.x - 8) * k), r.size.y - 8)))
-		UiKit.bamboo(self, Vector2(30, r.get_center().y), 50.0)
-		var t := "%d / %d" % [mini(have, need), need]
-		draw_string_outline(UiKit.BOLD, Vector2(r.position.x, r.position.y + 29), t, HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 26, 6, OUTLINE)
-		draw_string(UiKit.BOLD, Vector2(r.position.x, r.position.y + 29), t, HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 26, Color.WHITE)
+		var w := size.x
+		for s in [-1.0, 1.0]:      # kurdele uçları
+			var x: float = w / 2.0 + s * (w / 2.0 - 20.0)
+			var tail := PackedVector2Array([Vector2(x, 22), Vector2(x + s * 30, 22), Vector2(x + s * 14, 52),
+				Vector2(x + s * 30, 82), Vector2(x, 82)])
+			draw_colored_polygon(tail, col.darkened(0.3))
+			var tl := tail.duplicate()
+			tl.append(tail[0])
+			draw_polyline(tl, UiKit.INK, 4.0, true)
+		var sb := StyleBoxFlat.new()
+		sb.bg_color = col
+		sb.set_corner_radius_all(18)
+		sb.border_color = UiKit.INK
+		sb.set_border_width_all(4)
+		draw_style_box(sb, Rect2(20, 6, w - 40, 84))
+		var hi := StyleBoxFlat.new()
+		hi.bg_color = Color(1, 1, 1, 0.2)
+		hi.set_corner_radius_all(12)
+		draw_style_box(hi, Rect2(30, 14, w - 60, 26))
+		var fs := 50
+		var tw := UiKit.BOLD.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+		if tw > w - 90.0:
+			fs = maxi(26, int(fs * (w - 90.0) / tw))
+		var y := 48.0 + fs * 0.36
+		draw_string_outline(UiKit.BOLD, Vector2(20, y), text, HORIZONTAL_ALIGNMENT_CENTER, w - 40, fs, maxi(8, fs / 4), col.darkened(0.5))
+		draw_string(UiKit.BOLD, Vector2(20, y), text, HORIZONTAL_ALIGNMENT_CENTER, w - 40, fs, Color.WHITE)
+
+# Kazanma kartının üç yıldızı: Level complete / No panda hits / No drops (ortadaki büyük, yayla),
+# altlarında adı ve bambu puanı. Kaçan yıldız ve puanı gri. anim 0 → 3: sırayla "pop".
+class StarsRow extends Control:
+	var got := [true, true, true]
+	var names := ["Level complete", "No panda hits", "No drops"]
+	var pts := [10, 5, 5]
+	var anim := 3.0:
+		set(v):
+			anim = v
+			queue_redraw()
+	func _init() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+	static func _back(t: float) -> float:
+		if t <= 0.0:
+			return 0.0
+		var u := t - 1.0
+		return 1.0 + 2.70158 * u * u * u + 1.70158 * u * u
+	func _star(c: Vector2, r: float, col: Color) -> void:
+		var p := PackedVector2Array()
+		for i in 10:
+			var a := -PI / 2.0 + PI * i / 5.0
+			p.append(c + Vector2.from_angle(a) * (r if i % 2 == 0 else r * 0.5))
+		draw_colored_polygon(p, col)
+	func _draw() -> void:
+		var w := size.x
+		var cs := [Vector2(w * 0.19, 86), Vector2(w * 0.5, 62), Vector2(w * 0.81, 86)]
+		var rs := [50.0, 64.0, 50.0]
+		for i in 3:
+			var c: Vector2 = cs[i]
+			var on: bool = got[i]
+			# kaçan yıldız beklemeden gri durur; kazanılanlar sırayla büyüyerek gelir
+			var k: float = _back(clampf(anim - i * 0.8, 0.0, 1.0)) if on else 1.0
+			var r: float = rs[i] * k
+			if r > 1.0:
+				_star(c + Vector2(0, 6), r + 7.0, UiKit.INK)
+				_star(c, r + 7.0, UiKit.INK)
+				_star(c, r, UiKit.GOLD if on else Color(0.80, 0.78, 0.74))
+				_star(c + Vector2(-r * 0.08, -r * 0.1), r * 0.55, Color(1, 0.95, 0.7) if on else Color(0.87, 0.85, 0.82))
+			var name := tr(names[i])
+			var fs := 22
+			var nw := UiKit.BOLD.get_string_size(name, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+			if nw > w * 0.32:
+				fs = maxi(14, int(fs * w * 0.32 / nw))
+			draw_string(UiKit.BOLD, Vector2(c.x - w * 0.17, 166), name, HORIZONTAL_ALIGNMENT_CENTER, w * 0.34, fs,
+				Color(0.35, 0.3, 0.28) if on else Color(0.62, 0.6, 0.58))
+			var pr := Rect2(Vector2(c.x - 52, 180), Vector2(104, 38))
+			var sb := StyleBoxFlat.new()
+			sb.bg_color = Color(0.86, 0.95, 0.80) if on else Color(0.92, 0.91, 0.89)
+			sb.set_corner_radius_all(19)
+			sb.border_color = Color(0.55, 0.78, 0.45) if on else Color(0.80, 0.78, 0.75)
+			sb.set_border_width_all(3)
+			draw_style_box(sb, pr)
+			UiKit.bamboo(self, pr.position + Vector2(26, 19), 26.0)
+			draw_string(UiKit.BOLD, pr.position + Vector2(44, 28), "+%d" % pts[i], HORIZONTAL_ALIGNMENT_LEFT, -1, 26,
+				Color(0.25, 0.55, 0.2) if on else Color(0.62, 0.6, 0.58))
+
+# İpucu kutusunun solundaki sarı "!" rozeti.
+class TipIcon extends Control:
+	func _init() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		custom_minimum_size = Vector2(60, 60)
+	func _draw() -> void:
+		var c := size / 2.0
+		draw_circle(c, 28.0, UiKit.GOLD)
+		draw_arc(c, 28.0, 0.0, TAU, 32, Color(0.85, 0.62, 0.2), 3.0, true)
+		draw_string(UiKit.BOLD, Vector2(0, c.y + 14.0), "!", HORIZONTAL_ALIGNMENT_CENTER, size.x, 40, UiKit.INK)
 
 # Kartta bambu simgesi (toplam ödülün yanında).
 class BambooIcon extends Control:
@@ -285,19 +408,18 @@ func _ready() -> void:
 	_shadow(_title)
 	add_child(_title)
 
-	_progress = HBoxContainer.new()
+	_progress = QueueBar.new()
 	_progress.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
-	_progress.offset_top = 100.0
-	_progress.offset_bottom = 152.0
-	_progress.alignment = BoxContainer.ALIGNMENT_CENTER
-	_progress.add_theme_constant_override("separation", 6)
-	_progress.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_progress.offset_left = 124.0
+	_progress.offset_right = -124.0
+	_progress.offset_top = 110.0
+	_progress.offset_bottom = 178.0
 	add_child(_progress)
 
 	_hint = _label("", _med, 26, Color(1, 1, 1, 0.8))
 	_hint.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
-	_hint.offset_top = 162.0
-	_hint.offset_bottom = 200.0
+	_hint.offset_top = 186.0
+	_hint.offset_bottom = 224.0
 	add_child(_hint)
 
 	_hold_box = VBoxContainer.new()
@@ -322,88 +444,122 @@ func _ready() -> void:
 	var dim := UiKit.Blocker.new()
 	dim.color = UiKit.DIM
 	_banner.add_child(dim)
+	# kart (2026-12-13): krem panel; üstte kurdele (LEVEL n / kayıp nedeni), üstünde panda oturur
 	_card_box = VBoxContainer.new()
 	_card_box.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
 	_card_box.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	_card_box.grow_vertical = Control.GROW_DIRECTION_BOTH
 	_card_box.alignment = BoxContainer.ALIGNMENT_CENTER
-	_card_box.add_theme_constant_override("separation", 14)
 	_card_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_banner_title = _label("", _bold, 72, GOLD)
-	_shadow(_banner_title)
-	_card_box.add_child(_banner_title)
-	_perfect = _label("PERFECT!", _bold, 52, Color(0.55, 0.95, 0.5))
-	_card_box.add_child(_perfect)
-	_rewards = VBoxContainer.new()
-	_rewards.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_rewards.add_theme_constant_override("separation", 0)
-	_card_box.add_child(_rewards)
+	var panel := PanelContainer.new()
+	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var psb := UiKit.panel_style(Color(1.0, 0.97, 0.9), 44)
+	psb.set_border_width_all(5)
+	psb.content_margin_left = 24
+	psb.content_margin_right = 24
+	psb.content_margin_top = 0
+	psb.content_margin_bottom = 30
+	panel.add_theme_stylebox_override("panel", psb)
+	panel.custom_minimum_size = Vector2(588, 0)
+	var inner := VBoxContainer.new()
+	inner.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	inner.alignment = BoxContainer.ALIGNMENT_CENTER
+	inner.add_theme_constant_override("separation", 12)
+	panel.add_child(inner)
+	var head := Control.new()
+	head.custom_minimum_size = Vector2(540, 70)
+	head.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_ribbon = Ribbon.new()
+	_ribbon.position = Vector2(-12, -48)
+	_ribbon.size = Vector2(564, 96)
+	_card_panda = PandaArt.new()
+	_card_panda.position = Vector2(270, -46)
+	_card_panda.scale = Vector2(1.45, 1.45)
+	head.add_child(_card_panda)
+	head.add_child(_ribbon)
+	inner.add_child(head)
+	_banner_title = _label("", _bold, 64, GOLD)
+	_banner_title.add_theme_color_override("font_outline_color", UiKit.INK)
+	_banner_title.add_theme_constant_override("outline_size", 14)
+	inner.add_child(_banner_title)
+	_stars = StarsRow.new()
+	_stars.custom_minimum_size = Vector2(540, 222)
+	inner.add_child(_stars)
+	_extras = _label("", _bold, 28, Color(0.42, 0.36, 0.32))
+	_extras.add_theme_constant_override("outline_size", 0)
+	inner.add_child(_extras)
 	_total = HBoxContainer.new()
 	_total.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_total.alignment = BoxContainer.ALIGNMENT_CENTER
 	_total.add_theme_constant_override("separation", 10)
 	var bi := BambooIcon.new()
-	bi.custom_minimum_size = Vector2(76, 76)
+	bi.custom_minimum_size = Vector2(66, 66)
 	_total.add_child(bi)
-	_total_label = _label("", _bold, 72, GOLD)
+	_total_label = _label("", _bold, 62, Color(0.3, 0.62, 0.22))
+	_total_label.add_theme_color_override("font_outline_color", Color.WHITE)
+	_total_label.add_theme_constant_override("outline_size", 10)
 	_total.add_child(_total_label)
-	_card_box.add_child(_total)
-	_new_theme = _label("New theme: Sunset!", _bold, 34, Color(1.0, 0.7, 0.45))
-	_card_box.add_child(_new_theme)
-	_race_line = _label("", _bold, 34, Color(1.0, 0.72, 0.3))
+	inner.add_child(_total)
+	_new_theme = _label("New theme: Sunset!", _bold, 32, Color(0.85, 0.45, 0.15))
+	_new_theme.add_theme_constant_override("outline_size", 0)
+	inner.add_child(_new_theme)
+	_race_line = _label("", _bold, 32, Color(0.55, 0.32, 0.78))
+	_race_line.add_theme_constant_override("outline_size", 0)
 	_race_line.add_theme_constant_override("line_spacing", -6)
-	_card_box.add_child(_race_line)
-	_goal = GoalBar.new()
-	_goal.custom_minimum_size = Vector2(500, 90)
-	_goal.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	_card_box.add_child(_goal)
+	inner.add_child(_race_line)
 	_trick_box = PanelContainer.new()
 	_trick_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_trick_box.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	var tsb := StyleBoxFlat.new()
-	tsb.bg_color = Color(1.0, 0.97, 0.86)
+	tsb.bg_color = Color(1.0, 0.93, 0.74)
 	tsb.set_corner_radius_all(26)
-	tsb.set_border_width_all(4)
-	tsb.border_color = GOLD
-	tsb.content_margin_left = 26
-	tsb.content_margin_right = 26
-	tsb.content_margin_top = 14
-	tsb.content_margin_bottom = 16
+	tsb.set_border_width_all(3)
+	tsb.border_color = Color(0.9, 0.7, 0.3)
+	tsb.content_margin_left = 16
+	tsb.content_margin_right = 22
+	tsb.content_margin_top = 12
+	tsb.content_margin_bottom = 14
 	tsb.anti_aliasing = true
 	_trick_box.add_theme_stylebox_override("panel", tsb)
+	var trow := HBoxContainer.new()
+	trow.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	trow.add_theme_constant_override("separation", 12)
+	trow.add_child(TipIcon.new())
 	_trick_label = Label.new()
-	_trick_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_trick_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	_trick_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_trick_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_trick_label.custom_minimum_size = Vector2(500, 0)
+	_trick_label.custom_minimum_size = Vector2(420, 0)
 	_trick_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_trick_label.add_theme_font_override("font", _med)
-	_trick_label.add_theme_font_size_override("font_size", 30)
+	_trick_label.add_theme_font_size_override("font_size", 29)
 	_trick_label.add_theme_color_override("font_color", Color(0.24, 0.17, 0.1))
 	_trick_label.add_theme_constant_override("line_spacing", -2)
-	_trick_box.add_child(_trick_label)
+	trow.add_child(_trick_label)
+	_trick_box.add_child(trow)
 	_trick_box.visible = false
-	_card_box.add_child(_trick_box)
-	_banner_sub = _label("", _med, 32, Color.WHITE)
-	_card_box.add_child(_banner_sub)
+	inner.add_child(_trick_box)
 	var gap := Control.new()
-	gap.custom_minimum_size = Vector2(0, 6)
+	gap.custom_minimum_size = Vector2(0, 4)
 	gap.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_card_box.add_child(gap)
-	# reklam teklifi (kazanınca x2 bambu, kaybedince Continue ya da +1 Swap)
-	_btn_ad = UiKit.btn("", UiKit.ORANGE, 430, 100, 38, _on_ad_btn, UiKit.ad)
-	_btn_ad.icon_size = 54.0
-	_btn_ad.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	_card_box.add_child(_btn_ad)
-	var row := HBoxContainer.new()
-	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	row.alignment = BoxContainer.ALIGNMENT_CENTER
-	row.add_theme_constant_override("separation", 22)
-	_btn_home = UiKit.btn("", UiKit.BLUE, 108, 104, 30, func(): home_pressed.emit(), UiKit.home)
-	_btn_home.icon_size = 56.0
-	row.add_child(_btn_home)
-	_btn_main = UiKit.btn("", UiKit.GREEN, 300, 104, 42, _on_main_btn)
-	row.add_child(_btn_main)
-	_card_box.add_child(row)
+	inner.add_child(gap)
+	# düğmeler: _row_a büyük ana düğme, altında açıklama, _row_b ikinci düğme + ev (_layout_buttons)
+	_btn_ad = UiKit.btn("", UiKit.ORANGE, 330, 84, 34, _on_ad_btn, UiKit.ad)
+	_btn_main = UiKit.btn("", UiKit.GREEN, 400, 104, 42, _on_main_btn)
+	_btn_home = UiKit.btn("", UiKit.BLUE, 84, 84, 30, func(): home_pressed.emit(), UiKit.home)
+	_btn_home.icon_size = 48.0
+	_row_a = HBoxContainer.new()
+	_row_b = HBoxContainer.new()
+	for r: HBoxContainer in [_row_a, _row_b]:
+		r.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		r.alignment = BoxContainer.ALIGNMENT_CENTER
+		r.add_theme_constant_override("separation", 18)
+	inner.add_child(_row_a)
+	_banner_sub = _label("", _med, 29, Color(0.42, 0.36, 0.32))
+	_banner_sub.add_theme_constant_override("outline_size", 0)
+	inner.add_child(_banner_sub)
+	inner.add_child(_row_b)
+	_card_box.add_child(panel)
 	_banner.add_child(_card_box)
 	add_child(_banner)
 
@@ -711,35 +867,27 @@ func setup_level(level: int, foods: Array, hint: String, golden: Array = []) -> 
 	# duraklat: gündüzde gri-mavi (yeşil bambulara karışmasın), Sunset'te yeşil (mor bambularda net)
 	_pause_btn.color = PAUSE_DAY if GameData.theme == "day" else PAUSE_SUNSET
 	_pause_btn.queue_redraw()
-	for c in _progress.get_children():
-		c.queue_free()
-	var icon_w := clampf(640.0 / foods.size() - 6.0, 30.0, 52.0)
-	for i in foods.size():
-		var ic := FoodIcon.new()
-		ic.kind = foods[i]
-		ic.golden = i in golden
-		ic.custom_minimum_size = Vector2(icon_w, 50)
-		_progress.add_child(ic)
+	_progress.target = foods.size()
+	_progress.q = []
 	_placed = -1
 	set_progress(0)
 	hide_hold()
 	hide_banner()
 
-# Yerleşen kadar simge dolu, kalanlar soluk; yeni dolan simge zıplar.
+# İlerleme şeridi: yerleşen kadar bölme yeşil; yeni dolan bölme kısa parlar.
 func set_progress(placed: int) -> void:
 	if placed == _placed:
 		return
-	var icons := _progress.get_children().filter(func(c): return not c.is_queued_for_deletion())
-	for i in icons.size():
-		var ic: Control = icons[i]
-		var full := i < placed
-		ic.modulate = Color(1, 1, 1, 1) if full else Color(1, 1, 1, 0.3)
-		if full and i >= _placed and _placed >= 0:
-			ic.pivot_offset = ic.size / 2.0
-			ic.scale = Vector2(1.5, 1.5)
-			create_tween().tween_property(ic, "scale", Vector2.ONE, 0.3) \
-				.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	var grew := placed > _placed and _placed >= 0
 	_placed = placed
+	_progress.done = placed
+	_progress.flash = 1.0 if grew else 0.0
+	if grew:
+		create_tween().tween_property(_progress, "flash", 0.0, 0.35)
+
+# Sıradaki en çok 3 yiyecek [[tür, altın mı], ...] (main._queue_preview).
+func set_queue(items: Array) -> void:
+	_progress.set_queue(items)
 
 func set_win_streak(n: int, animate: bool) -> void:
 	_streak.set_count(n, animate)
@@ -762,28 +910,53 @@ func hide_hold() -> void:
 	_hold_box.visible = false
 	_hold_shown = -1
 
-# rewards: [[yazı, miktar], ...]; goal: Accessories.next_goal sonucu ({} = hepsi alındı).
-func show_win(level: int, rewards: Array, total: int, perfect: bool, goal: Dictionary, bamboo: int,
+# rewards: [[yazı, miktar], ...] (GameData.level_rewards + sandık/seri); goal: artık kartta
+# gösterilmiyor (giydir düğmesindeki rozet söylüyor), imza main.gd ile uyumlu kalsın diye duruyor.
+func show_win(level: int, rewards: Array, total: int, perfect: bool, _goal_info: Dictionary, _bamboo: int,
 		new_theme: bool, offer_double: bool) -> void:
 	_trick_box.visible = false
 	hide_hold()
 	_won = true
-	_clear_rewards()
+	# üç yıldız: Level complete (+Hard level) / No panda hits / No drops; geri kalanlar tek satır
+	var got := [true, false, false]
+	var pts := [0, GameData.REWARD_NO_HITS, GameData.REWARD_NO_DROPS]
+	var extras := []
 	for r in rewards:
-		_rewards.add_child(_label("%s  +%d" % [tr(r[0]), r[1]], _med, 32, Color.WHITE))
-	_rewards.visible = true
-	_perfect.visible = perfect
+		match r[0]:
+			"Level complete", "Hard level":
+				pts[0] += r[1]
+			"No panda hits":
+				got[1] = true
+			"No drops":
+				got[2] = true
+			_:
+				extras.append("%s +%d" % [tr(r[0]), r[1]])
+	_stars.got = got
+	_stars.pts = pts
+	_stars.names = ["Complete", "No hits", "No drops"]
+	_stars.visible = true
+	_stars.anim = 0.0
+	var st := create_tween()
+	st.tween_interval(0.3)
+	st.tween_property(_stars, "anim", 3.0, 1.6)
+	var stars_won := 0
+	for i in 3:
+		if got[i]:
+			Sfx.play_later(0.4 + i * 0.53, "pop", -4.0 + stars_won)
+			stars_won += 1
+	_extras.text = "   ".join(extras)
+	_extras.visible = not extras.is_empty()
 	_total.visible = true
 	set_win_total(total, false)
+	_total.modulate.a = 0.0
+	var tt := create_tween()
+	tt.tween_interval(1.7)
+	tt.tween_callback(func():
+		_total.modulate.a = 1.0
+		set_win_total(total, true))
 	_new_theme.text = "New theme: Sunset!"
 	_new_theme.visible = new_theme
 	_race_line.visible = false
-	_goal.visible = not goal.is_empty()
-	if not goal.is_empty():
-		_goal.item_name = goal["name"]
-		_goal.have = bamboo
-		_goal.need = goal["price"]
-		_goal.queue_redraw()
 	_banner_sub.visible = false
 	_btn_ad.visible = offer_double
 	_btn_ad.text = "x2 Bamboo"
@@ -792,17 +965,16 @@ func show_win(level: int, rewards: Array, total: int, perfect: bool, goal: Dicti
 	_btn_main.text = "Next"
 	_btn_main.icon = UiKit.play
 	_btn_main.icon_size = 50.0
-	_show_banner(tr("LEVEL %d\nCOMPLETE!") % level, GOLD)
-	if perfect:
-		_perfect.pivot_offset = Vector2(_perfect.size.x / 2.0, _perfect.size.y / 2.0)
-		_perfect.scale = Vector2(0.3, 0.3)
-		var t := create_tween()
-		t.tween_interval(0.35)
-		t.tween_property(_perfect, "scale", Vector2.ONE, 0.4).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	_btn_main.color = UiKit.GREEN
+	_btn_home.color = UiKit.BLUE
+	_card_panda.mood = PandaArt.Mood.HAPPY
+	_ribbon.text = tr("LEVEL %d") % level
+	_ribbon.col = UiKit.GREEN
+	_show_banner("PERFECT!" if perfect else "GREAT!", GOLD)
 	_confetti.position = Vector2(get_viewport_rect().size.x / 2.0, -20.0)
 	_confetti.restart()
 	Sfx.play("win")
-	Sfx.play_later(0.75, "reward", -3.0)
+	Sfx.play_later(1.75, "reward", -3.0)
 
 # Kazanma kartında hediye duyurusu (Aralık şapkası): tema / yarış satırının yerine geçer.
 func show_gift_line(text: String) -> void:
@@ -833,14 +1005,11 @@ func set_race_result(race: Dictionary, opened: bool) -> void:
 		lines.append(t)
 	if race["rank"] < race["old_rank"]:
 		lines.append(tr("Up to %s place!") % I18n.ordinal(race["rank"]))
-	_race_line.text = "\n".join(lines)
+	_race_line.text = "   ".join(lines) if lines.size() == 2 and (lines[0] + lines[1]).length() < 30 else "\n".join(lines)
 	_race_line.visible = not lines.is_empty()
 
-func set_win_total(total: int, animate: bool, bamboo: int = -1) -> void:
+func set_win_total(total: int, animate: bool, _bamboo: int = -1) -> void:
 	_total_label.text = "+%d" % total
-	if bamboo >= 0:
-		_goal.have = bamboo
-		_goal.queue_redraw()
 	if animate:
 		_total.pivot_offset = _total.size / 2.0
 		_total.scale = Vector2(1.5, 1.5)
@@ -848,6 +1017,43 @@ func set_win_total(total: int, animate: bool, bamboo: int = -1) -> void:
 
 func set_ad_visible(on: bool) -> void:
 	_btn_ad.visible = on
+	_layout_buttons()
+
+# Düğme yerleşimi: büyük ana düğme üstte (kazanınca Next; kaybedince teklif varsa Continue /
+# +1 Swap), altında ikinci düğme + ev. İkinci düğme yoksa ev ana düğmenin yanına geçer.
+func _layout_buttons() -> void:
+	var primary: UiKit.Btn = _btn_main
+	var second: UiKit.Btn = null
+	if _won:
+		if _btn_ad.visible:
+			second = _btn_ad
+	elif _lose_offer != "":
+		primary = _btn_ad
+		second = _btn_main
+	for b: UiKit.Btn in [_btn_ad, _btn_main, _btn_home]:
+		if b.get_parent():
+			b.get_parent().remove_child(b)
+	_size_btn(primary, 400.0 if second else 330.0, 104.0, 42 if primary.text.length() <= 9 else 36)
+	primary.icon_size = 50.0
+	if second:
+		_row_a.add_child(primary)
+		_size_btn(second, 330.0, 84.0, 32)
+		second.icon_size = 44.0
+		_row_b.add_child(second)
+		_size_btn(_btn_home, 84.0, 84.0, 30)
+		_row_b.add_child(_btn_home)
+	else:
+		_size_btn(_btn_home, 104.0, 104.0, 30)
+		_row_a.add_child(_btn_home)
+		_row_a.add_child(primary)
+	_row_b.visible = second != null
+	for b in [_btn_ad, _btn_main, _btn_home]:
+		b.queue_redraw()
+
+func _size_btn(b: UiKit.Btn, w: float, h: float, fs: int) -> void:
+	b.custom_minimum_size = Vector2(w, h)
+	b.size = Vector2(w, h)
+	b.font_size = fs
 
 # offer: "" | "swap" | "continue_panda" | "continue_tilt" (+ "_free": reklamsız) (main.gd _lose_offer)
 # streak_lost: bu kayıpla sıfırlanan galibiyet serisi (Continue teklifi varsa "koru" yazar).
@@ -858,19 +1064,20 @@ func show_lose(reason: String, offer: String = "", tip: String = "", streak_lost
 	_won = false
 	_tip = tip
 	_streak_risk = streak_lost
-	_clear_rewards()
-	_rewards.visible = false
-	_perfect.visible = false
+	_stars.visible = false
+	_extras.visible = false
 	_total.visible = false
 	_new_theme.visible = false
 	_race_line.visible = false
-	_goal.visible = false
-	_banner_sub.add_theme_color_override("font_color", GOLD)
-	set_lose_offer(offer)
 	_btn_main.text = "Try again"
 	_btn_main.icon = UiKit.retry
-	_btn_main.icon_size = 56.0
-	_show_banner(reason, Color(1.0, 0.5, 0.45))
+	_btn_main.color = UiKit.GREEN
+	_btn_home.color = UiKit.BLUE   # ev her kartta aynı mavi (gri "basılamaz" gibi duruyordu)
+	_card_panda.mood = PandaArt.Mood.HIT if reason.contains("panda") else PandaArt.Mood.WORRIED
+	_ribbon.text = tr(reason)
+	_ribbon.col = Color(0.9, 0.36, 0.33)
+	set_lose_offer(offer)
+	_show_banner("", Color(1.0, 0.5, 0.45))
 
 # Kaybetme kartındaki reklam teklifi (ödüllü reklam sonradan yüklenirse de çağrılır).
 # Continue teklifi varsa alt satır ne kazanılacağını söyler, yoksa varsa ipucu kalır.
@@ -881,6 +1088,7 @@ func set_lose_offer(offer: String) -> void:
 	# reklamsız Continue yeşil ve oynat simgeli: reklam düğmesiyle karışmasın
 	var free := offer.ends_with("_free")
 	_btn_ad.color = UiKit.GREEN if free else UiKit.ORANGE
+	_btn_main.color = UiKit.BLUE if free else UiKit.GREEN   # yeşil Continue'nun altında ikinci yeşil olmasın
 	_btn_ad.icon = UiKit.play if free else UiKit.ad
 	var sub := tr(_tip)
 	if offer.begins_with("continue_panda"):
@@ -891,12 +1099,7 @@ func set_lose_offer(offer: String) -> void:
 		sub += tr("\nKeep your x%d win streak!") % _streak_risk
 	_banner_sub.text = sub
 	_banner_sub.visible = sub != ""
-	_btn_ad.queue_redraw()
-
-func _clear_rewards() -> void:
-	for c in _rewards.get_children():
-		_rewards.remove_child(c)
-		c.queue_free()
+	_layout_buttons()
 
 func _on_ad_btn() -> void:
 	if _won:
@@ -1018,35 +1221,33 @@ func set_swap_lesson(on: bool) -> void:
 func swap_rect() -> Rect2:
 	return _swap.get_global_rect() if _swap.visible else Rect2()
 
-# Swap edilen yiyeceğin ilerleme şeridindeki simgesi de sandviçe döner.
-func set_icon_kind(index: int, kind: int) -> void:
-	var icons := _progress.get_children().filter(func(c): return not c.is_queued_for_deletion())
-	if index >= 0 and index < icons.size():
-		icons[index].kind = kind
-		icons[index].queue_redraw()
-
 func _show_banner(title: String, col: Color) -> void:
 	_banner_title.text = title
+	_banner_title.visible = title != ""
 	_banner_title.add_theme_color_override("font_color", col)
-	# uzun tek satırlık başlık (ör. "Ouch! Poor panda!") ekran kenarına dayanmasın
-	var longest := 0
-	for line in title.split("\n"):
-		longest = maxi(longest, line.length())
-	_banner_title.add_theme_font_size_override("font_size", 72 if longest <= 12 else 56)
-	for b in [_btn_ad, _btn_main, _btn_home]:
-		b.queue_redraw()
-	_hint.modulate.a = 0.0        # seviye ipucu ("New: …") kart başlığının arkasından görünmesin
+	_ribbon.queue_redraw()
+	_card_panda.set_outfit(GameData.outfit)
+	_layout_buttons()
+	# üstteki seviye yazısı, kuyruk şeridi ve ipucu kartın (pandanın) arkasından görünmesin
+	for c: Control in [_hint, _title, _progress]:
+		c.modulate.a = 0.0
 	_banner.visible = true
 	_banner.modulate.a = 0.0
 	create_tween().tween_property(_banner, "modulate:a", 1.0, 0.2)
-	_banner_title.pivot_offset = _banner_title.size / 2.0
-	_banner_title.scale = Vector2(0.4, 0.4)
-	create_tween().tween_property(_banner_title, "scale", Vector2.ONE, 0.45) \
+	_card_box.pivot_offset = _card_box.size / 2.0
+	_card_box.scale = Vector2(0.85, 0.85)
+	create_tween().tween_property(_card_box, "scale", Vector2.ONE, 0.35) \
 		.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	if title != "":
+		_banner_title.pivot_offset = _banner_title.size / 2.0
+		_banner_title.scale = Vector2(0.4, 0.4)
+		create_tween().tween_property(_banner_title, "scale", Vector2.ONE, 0.45) \
+			.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 func hide_banner() -> void:
 	_banner.visible = false
-	_hint.modulate.a = 1.0
+	for c: Control in [_hint, _title, _progress]:
+		c.modulate.a = 1.0
 
 # Seviye başında ortada kısa giriş kartı; yeni yiyecek varsa simgesiyle tanıtılır.
 func show_intro(level: int, hint: String, new_kind: int, duration: float) -> void:

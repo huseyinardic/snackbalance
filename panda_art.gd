@@ -22,6 +22,8 @@ var look := 0.0      # -1 (sol) .. 1 (sağ): gözler bekleyen yiyeceğe bakar
 var hits := 0        # pandaya çarpan yiyecek sayısı (yara bandı)
 var spin := 0.0      # HIT: başının üstünde dönen yıldızların açısı
 var blink := false   # göz kırpma anı (IDLE / WORRIED'da gözler kapalı çizgi)
+var bal := 0.0       # kirişin açısı (radyan): gövde ters yana yaslanır, kollar ip cambazı gibi açılır
+var breath := 0.0    # 0..1 nefes evresi (hafif şişip iner)
 # takılı aksesuarlar (Accessories.LIST id'leri; "" = boş yuva)
 var head_item := ""
 var face_item := ""
@@ -36,16 +38,30 @@ func set_outfit(outfit: Dictionary) -> void:
 	queue_redraw()
 
 func _draw() -> void:
+	# denge: kiriş eğilince gövde (oturduğu çizgi etrafında) ters yana yaslanır — en çok ~12°,
+	# çarpma alanı (±34) ile görsel arasındaki fark küçük kalsın; nefes: ±2,5% dikey
+	var lean := clampf(-bal * 1.2, -0.21, 0.21)
+	var b := sin(breath * TAU) * 0.025
+	if lean != 0.0 or b != 0.0:
+		draw_set_transform(Vector2.ZERO, lean, Vector2(1.0 - b * 0.5, 1.0 + b))
 	var arms_up := mood == Mood.HAPPY
 	var arm_l := Vector2(-31, -52) if arms_up else Vector2(-25, -27)
 	var arm_r := Vector2(31, -52) if arms_up else Vector2(25, -27)
-	var arm_rot := 0.6 if arms_up else 0.35
-	var arm_r_rot := arm_rot if arms_up else -arm_rot
+	var rot_l := -0.6 if arms_up else 0.35
+	var rot_r := 0.6 if arms_up else -0.35
+	# eğim ~2°'den sonra kollar yavaşça yukarı-dışarı açılır (yüksek taraftaki biraz daha yukarıda)
+	var k := 0.0 if arms_up else clampf((absf(bal) - 0.035) / 0.09, 0.0, 1.0)
+	if k > 0.0:
+		var s := signf(bal)
+		arm_l = arm_l.lerp(Vector2(-37, -46 - 6.0 * s), k)
+		arm_r = arm_r.lerp(Vector2(37, -46 + 6.0 * s), k)
+		rot_l = lerpf(rot_l, 1.05 + 0.3 * s, k)
+		rot_r = lerpf(rot_r, -1.05 + 0.3 * s, k)
 
 	# 1) tüm parçaların konturu (birleşik siluet)
 	for e in [[Vector2(-22, -93), 11.0, 11.0, 0.0], [Vector2(22, -93), 11.0, 11.0, 0.0],
 			[Vector2(0, -26), 31.0, 28.0, 0.0], [Vector2(0, -68), 31.0, 30.0, 0.0],
-			[arm_l, 9.0, 15.0, -arm_rot if arms_up else arm_rot], [arm_r, 9.0, 15.0, arm_r_rot],
+			[arm_l, 9.0, 15.0, rot_l], [arm_r, 9.0, 15.0, rot_r],
 			[Vector2(-15, 5), 11.0, 9.0, 0.0], [Vector2(15, 5), 11.0, 9.0, 0.0]]:
 		ArtUtil.ellipse(self, e[0], e[1] + OUT, e[2] + OUT, e[3], INK)
 
@@ -64,8 +80,8 @@ func _draw() -> void:
 	if neck_item != "":
 		Accessories.draw(self, neck_item)
 	# 5) kollar
-	ArtUtil.ellipse(self, arm_l, 9, 15, -arm_rot if arms_up else arm_rot, BLACK)
-	ArtUtil.ellipse(self, arm_r, 9, 15, arm_r_rot, BLACK)
+	ArtUtil.ellipse(self, arm_l, 9, 15, rot_l, BLACK)
+	ArtUtil.ellipse(self, arm_r, 9, 15, rot_r, BLACK)
 	# 6) kafa
 	ArtUtil.ellipse(self, Vector2(0, -68), 31, 30, 0.0, FUR_SHADE)
 	ArtUtil.ellipse(self, Vector2(-2, -70), 28.5, 27.5, 0.0, FUR)

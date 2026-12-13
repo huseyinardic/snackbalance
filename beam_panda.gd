@@ -25,6 +25,7 @@ func celebrate() -> void:
 
 func reset() -> void:
 	mood = Mood.IDLE
+	bal = 0.0
 	hits = 0
 	look = 0.0
 	_hit_left = 0.0
@@ -41,6 +42,12 @@ func set_hits(n: int) -> void:
 		t.tween_property(self, "rotation", -0.12, 0.08)
 		t.tween_property(self, "rotation", 0.0, 0.06)
 
+# Kirişin açısı (radyan): panda dengede durur (PandaArt._draw).
+func set_balance(rad: float) -> void:
+	if absf(rad - bal) > 0.002:
+		bal = rad
+		queue_redraw()
+
 # look_x: izlenecek yiyeceğin pandaya göre yatay uzaklığı (px; yoksa 0),
 # worried: kiriş tehlikeli eğimde mi.
 func set_watch(look_x: float, worried: bool) -> void:
@@ -48,7 +55,8 @@ func set_watch(look_x: float, worried: bool) -> void:
 	_worried = worried
 
 func _process(delta: float) -> void:
-	var changed := false
+	var changed := true                      # nefes her kare çizilir
+	breath = fmod(breath + delta / 3.2, 1.0)
 	var l := move_toward(look, _look_target, delta * 4.0)
 	if l != look:
 		look = l

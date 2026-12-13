@@ -28,6 +28,7 @@ var _privacy: UiKit.Btn
 var _toggles := {}   # ayar adı -> düğme
 var _strip: ChapterStrip
 var _play: UiKit.Btn
+const MENU_BTN := Color(1.0, 0.97, 0.9)
 var _btn_wardrobe: UiKit.Btn
 var _btn_themes: UiKit.Btn
 var _btn_daily: UiKit.Btn
@@ -315,7 +316,7 @@ func _build_home() -> void:
 		b.icon = defs[i][1]
 		b.icon_size = 64.0
 		b.on_tap = defs[i][2]
-		b.color = defs[i][3]
+		b.color = MENU_BTN   # krem (2026-12-13): renkli simgeler öne çıksın, dört renk yarışmasın
 		b.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
 		b.offset_left = -56.0 + (i - 1) * 190.0
 		b.offset_right = 56.0 + (i - 1) * 190.0

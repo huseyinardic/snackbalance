@@ -256,6 +256,15 @@ func _ready() -> void:
 	_drop_target = DropTarget.new()
 	add_child(_drop_target)
 	move_child(_drop_target, food_container.get_index())
+	# gölgeler: kirişte temas gölgesi (görselinin hemen üstünde), zeminde kiriş gölgesi
+	var on_beam := Shadows.OnBeam.new()
+	on_beam.foods = food_container
+	beam.add_child(on_beam)
+	beam.move_child(on_beam, beam_visual.get_index() + 1)
+	var on_ground := Shadows.OnGround.new()
+	on_ground.beam = beam
+	add_child(on_ground)
+	move_child(on_ground, backdrop.get_index() + 1)
 	hud = LevelHud.new()
 	$UI.add_child(hud)
 	_tutorial = TutorialHand.new()
@@ -537,6 +546,8 @@ func _process(delta: float) -> void:
 	if current_food != null:
 		look_x = current_food.global_position.x - panda.global_position.x
 	panda.set_watch(look_x, absf(deg) >= TILT_WARN_DEG or _panda_tip_on)
+	panda.set_balance(deg_to_rad(deg))
+	hud.set_queue(_queue_preview())
 
 	_update_food(delta)
 	_update_tutorial(delta)
@@ -577,6 +588,14 @@ func _process(delta: float) -> void:
 	for f in food_container.get_children():
 		if f.global_position.y > bottom:
 			f.queue_free()
+		elif f is Food and f.get_meta("lost", false) and not f.get_meta("puffed", false) \
+				and f.global_position.y > backdrop.ground_y(f.global_position.x) + 6.0:
+			# kirişten düşen yiyecek çimene "puf" diye düşer ve kaybolur
+			f.set_meta("puffed", true)
+			Fx.puff(self, f.global_position)
+			var fade := create_tween()
+			fade.tween_property(f, "modulate:a", 0.0, 0.12)
+			fade.tween_callback(f.queue_free)
 
 func _mark_lost_foods() -> void:
 	# Kirişin ucundan düşen yiyecek artık sayılmaz (yerine yenisi gelir).
@@ -585,6 +604,7 @@ func _mark_lost_foods() -> void:
 			var local := beam.to_local(f.global_position)
 			if local.y > 30.0 or absf(local.x) > 320.0:
 				f.set_meta("lost", true)
+				f.angular_velocity += signf(local.x if local.x != 0.0 else 1.0) * 5.0   # dönerek düşer
 				_drops += 1
 				if f.kind == Food.Kind.APPLE:
 					_on_apple_lost()
@@ -768,7 +788,6 @@ func _try_swap() -> void:
 	if _swap_lesson:
 		_end_swap_lesson(true)
 	Analytics.log_event("swap_used", {"level": level, "food": old.kind, "swaps_left": GameData.swaps})
-	hud.set_icon_kind(f.get_meta("seq"), Food.Kind.SANDWICH)
 	# gövdeyi ölçeklemek fizikte sorun çıkarır; parlayarak belirsin
 	f.modulate = Color(2.2, 2.2, 2.2)
 	create_tween().tween_property(f, "modulate", Color.WHITE, 0.35)
@@ -1363,6 +1382,19 @@ func _spawn_food() -> void:
 	if _ring_kind != "":
 		Analytics.log_event("trick_ring_shown", {"trick": _ring_kind, "level": level})
 	Sfx.play("pop", -9.0, 1.0, 0.06)
+	# "pop" diye büyüyerek belirir + kısa ışık halkası (yiyecekle birlikte kayar)
+	f.vis = Vector2(0.45, 0.45)
+	create_tween().tween_property(f, "vis", Vector2.ONE, 0.24).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	Fx.ring(f, Vector2.ZERO)
+
+# Üst şeritteki kuyruk: havada bekleyenden SONRA gelecek en çok 3 yiyecek [tür, altın mı].
+# Liste bitince kısalır; havuzdan gelecek yedekler önceden bilinmez, gösterilmez.
+func _queue_preview() -> Array:
+	var foods: Array = _level_data["foods"]
+	var q := []
+	for i in range(_seq_index, mini(_seq_index + 3, foods.size())):
+		q.append([foods[i], _golden.has(i)])
+	return q
 
 # Seviyenin sıradaki yiyeceği; liste bittiyse (bir yiyecek düştüğü ya da
 # pandaya çarptığı için ek parça gerekiyorsa) seviyenin havuzundan.
@@ -1434,8 +1466,9 @@ func _panda_hit(food: Food) -> void:
 	if food == current_food:
 		current_food = null
 		_spawn_wait = SPAWN_DELAY
+	Fx.puff(self, food.global_position)              # "puf" bulutu + yıldızlar, yiyecek hızla söner
 	var fade := create_tween()
-	fade.tween_property(food, "modulate:a", 0.0, 0.25)
+	fade.tween_property(food, "modulate:a", 0.0, 0.14)
 	fade.tween_callback(food.queue_free)
 
 	if level == SOFT_PANDA_LEVEL:                    # can gitmez: kural öğretilir
@@ -1471,6 +1504,13 @@ func _land_food(body: Food) -> void:
 	# konma sesi yiyeceğin ağırlığına göre: karpuz tok ve derin, elma hafif
 	var snd := "land_heavy" if body.mass >= 1.5 else ("land_mid" if body.mass >= 0.75 else "land_light")
 	Sfx.play(snd, -2.0, 1.0, 0.06)
+	# konunca ezilip toparlanır (ağır olan daha çok) + kendi renginde kırıntılar (ağırda darbe çizgileri)
+	var sq := clampf(0.14 + 0.08 * body.mass, 0.16, 0.28)
+	var t := create_tween()
+	t.tween_property(body, "vis", Vector2(1.0 + sq * 0.8, 1.0 - sq), 0.06).set_ease(Tween.EASE_OUT)
+	t.tween_property(body, "vis", Vector2(1.0 - sq * 0.25, 1.0 + sq * 0.3), 0.09).set_trans(Tween.TRANS_SINE)
+	t.tween_property(body, "vis", Vector2.ONE, 0.12).set_trans(Tween.TRANS_SINE)
+	Fx.land(self, body.global_position + Vector2(0.0, body.half_h).rotated(body.rotation), body)
 
 	if not GameData.tutorial_done:
 		GameData.complete_tutorial()

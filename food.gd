@@ -28,6 +28,10 @@ var golden := false:             # Panda Yarışı: üstünde altın bambu jeton
 	set(v):
 		golden = v
 		queue_redraw()
+var vis := Vector2.ONE:          # çizim ölçeği (Fx paketi, 2026-12-13); gövdeyi ölçeklemek fizikte sorun çıkarır
+	set(v):
+		vis = v
+		queue_redraw()
 var shape: Shape2D
 var half_w := 0.0
 var half_h := 0.0
@@ -107,6 +111,10 @@ static func _polygon_for(k: int) -> PackedVector2Array:
 	return PackedVector2Array()
 
 func _draw() -> void:
+	# görsel esneme (belirirken büyüme, konarken ezilme): yalnız çizim, fizik şekli aynı kalır;
+	# taban (y = half_h) yerinde durur
+	if vis != Vector2.ONE:
+		draw_set_transform(Vector2(0.0, half_h * (1.0 - vis.y)), 0.0, vis)
 	paint(self, kind)
 	if golden:
 		Race.coin(self, Vector2(half_w * 0.5, -half_h - 6.0), 12.0)
